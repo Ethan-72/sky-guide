@@ -1186,7 +1186,7 @@
 			ctx.drawImage(img, 0, 0, w, h);
 			URL.revokeObjectURL(url);
 			var imgData = ctx.getImageData(0, 0, w, h);
-			var qr = window.jsQR(new Uint8ClampedArray(imgData.data), w, h);
+			var qr = window.jsQR(new Uint8ClampedArray(imgData.data), w, h, { inversionAttempts: 'attemptBoth' });
 			if (!qr) { setHeightMsg('没识别到二维码，请上传清晰的二维码截图', true); return; }
 			var r = parseSkyQr(qr.data);
 			renderHeightResult(r);
