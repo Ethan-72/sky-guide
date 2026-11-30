@@ -559,6 +559,21 @@
 		wingMsg.className = 'sky-wing-msg' + (isErr ? ' err' : '');
 	}
 
+	/* 先祖动作代号 → 中文：没有官方逐条对照，按动作名的字面含义翻译。
+	   叫法可能与游戏内略有出入，需要调整直接改下面这张表。 */
+	var WING_EMOTE_CN = {
+		ohno: '惊呼', pullup: '引体向上', deepbreath: '深呼吸', wipe: '擦汗', strong: '秀肌肉',
+		proud: '骄傲', scared: '害怕', backflip: '后空翻', nothanks: '不用了', butterfly: '蝴蝶',
+		shy: '害羞', hairtousle: '摸头', gratitude: '感谢', think: '思考', nerdy: '书呆子',
+		dontgo: '别走', kiss: '亲吻', seek: '寻找', love: '爱', cry: '哭',
+		acknowledge: '点头', carry: '抱', ghost: '幽灵', respect: '鞠躬', handstand: '倒立',
+		cold: '发冷', die: '倒地', bird: '小鸟', hackysack: '踢毽子', juggle: '杂耍',
+		laugh: '大笑', duetdance: '双人舞', doublefive: '击掌', thumbsup: '点赞', wise: '智慧',
+		chestpound: '捶胸', sneaky: '蹑手蹑脚', shh: '嘘', point: '指', float: '漂浮',
+		lazycool: '耍酷', manta: '鳐鲲', crabvoice: '螃蟹叫',
+		cry_02: '哭·2', seek_02: '寻找·2', proud_02: '骄傲·2'
+	};
+
 	function renderWing(body, queryTime) {
 		var stats = body.stats || {};
 		var total = Number(stats.total_buffs) || 0;
@@ -594,7 +609,8 @@
 		var tags = [];
 		for (var j = 0; j < spirits.length; j++) {
 			if (spirits[j] && spirits[j].collected) {
-				tags.push(escWing(String(spirits[j].name || '').replace(/^s_/, '')));
+				var code = String(spirits[j].name || '').replace(/^s_/, '');
+				tags.push(escWing(WING_EMOTE_CN[code] || code));
 			}
 		}
 		html += '<div class="sky-wing-tags">' + (tags.length
