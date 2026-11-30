@@ -1280,34 +1280,6 @@ var QR_LIB_URLS = [
 		}
 	}
 
-	/* 入口卡片 */
-	function ensureHeightCard() {
-		var strip = document.querySelector('.guide-strip');
-		if (!strip || strip.querySelector('.sky-patch-height')) return;
-		if (strip.querySelectorAll('.guide-card').length < 5) return; // 等前面卡片就位
-		var card = el('uni-view', 'guide-card guide-idle sky-patch-height');
-		card.style.cssText = CARD_CSS;
-		var mark = el('uni-view', 'guide-mark');
-		mark.style.cssText = MARK_CSS;
-		var markTxt = el('uni-text', 'guide-mark-txt', '尺');
-		markTxt.style.cssText = MARK_TXT_CSS;
-		mark.appendChild(markTxt);
-		card.appendChild(mark);
-		var name = el('uni-text', 'guide-name', '身高扫码');
-		name.style.cssText = NAME_CSS;
-		card.appendChild(name);
-		var desc = el('uni-text', 'guide-desc', '扫外观码测身高');
-		desc.style.cssText = DESC_CSS;
-		card.appendChild(desc);
-		card.addEventListener('click', function (e) {
-			e.stopPropagation();
-			openHeight();
-		});
-		strip.appendChild(card);
-	}
-	setInterval(ensureHeightCard, 1500);
-	ensureHeightCard();
-
 	renderList();
 	updStat();
 })();
