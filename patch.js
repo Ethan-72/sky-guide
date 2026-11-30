@@ -947,10 +947,9 @@
 	   o= 参数 → base64url → LZ4 解压 → JSON → scale/height → 身高公式。
 	   全程不上传任何数据；库按需从 CDN 加载，首屏不受影响。
 	   ========================================================== */
-	var QR_LIB_URLS = [
-		'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js',
-		'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'
-	];
+var QR_LIB_URLS = [
+	BASE + '/jsQR.js'
+];
 	var qrLibPromise = null;
 
 	function loadQrLib() {
