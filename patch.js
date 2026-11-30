@@ -1081,6 +1081,11 @@ var QR_LIB_URLS = [
 		try {
 			var url = new URL(raw);
 			o = url.searchParams.get('o');
+			if (!o) {
+				// 兼容 sky.thatg.co/o=<base64url> 这种把数据放在路径里的码
+				var m = raw.match(/(?:\/o=)([A-Za-z0-9_-]+)/);
+				if (m) o = m[1];
+			}
 		} catch (e) {}
 		if (!o) o = raw; // 兼容直接就是 base64url 字符串的情况
 		if (!o) throw new Error('二维码里没有身高数据');
