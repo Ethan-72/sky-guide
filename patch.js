@@ -1196,6 +1196,27 @@ var QR_LIB_URLS = [
 		heightMsg.className = 'sky-height-msg' + (isErr ? ' err' : '');
 	}
 
+	/* 二维码识别的图像增强：与独立身高页一致，用于多缩放重试 */
+	function heightPreprocess(imgData, t, delta) {
+		var a = new Uint8ClampedArray(imgData.data);
+		var o = 259 * (t + 255) / (255 * (259 - t));
+		for (var e = 0; e < a.length; e += 4) {
+			var v = 0.299 * a[e] + 0.587 * a[e + 1] + 0.114 * a[e + 2];
+			v = o * (v - 128) + 128 + delta;
+			v = Math.max(0, Math.min(255, v));
+			a[e] = a[e + 1] = a[e + 2] = v;
+		}
+		return new ImageData(a, imgData.width, imgData.height);
+	}
+	function heightBinarize(imgData, th) {
+		var a = new Uint8ClampedArray(imgData.data);
+		for (var e = 0; e < a.length; e += 4) {
+			var v = (0.299 * a[e] + 0.587 * a[e + 1] + 0.114 * a[e + 2]) > th ? 255 : 0;
+			a[e] = a[e + 1] = a[e + 2] = v;
+		}
+		return new ImageData(a, imgData.width, imgData.height);
+	}
+
 	function renderHeightResult(r) {
 		heightRes.innerHTML =
 			'<div class="sky-height-lbl">当前身高（数值越小越高）</div>' +
@@ -1222,18 +1243,35 @@ var QR_LIB_URLS = [
 				img.onerror = function () { reject(new Error('图片读取失败')); };
 				img.src = url;
 			});
-			var maxSide = 1600;
-			var scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-			var w = Math.max(1, Math.round(img.width * scale));
-			var h = Math.max(1, Math.round(img.height * scale));
+			// 多缩放 × 多增强逐个尝试，认出为止（与独立身高页一致）。
+			// 只扫一次的话，大图缩到 1600 会把码压糊，导致识别不到。
 			var cv = document.createElement('canvas');
-			cv.width = w; cv.height = h;
 			var ctx = cv.getContext('2d', { willReadFrequently: true });
-			ctx.drawImage(img, 0, 0, w, h);
+			var scales = [1, 0.5, 0.25, 0.75, 1.5, 2];
+			var qr = null;
+			for (var si = 0; si < scales.length && !(qr && qr.data); si++) {
+				var w = Math.max(1, Math.round(img.width * scales[si]));
+				var h = Math.max(1, Math.round(img.height * scales[si]));
+				cv.width = w; cv.height = h;
+				ctx.drawImage(img, 0, 0, w, h);
+				var base = ctx.getImageData(0, 0, w, h);
+				var variants = [
+					base,
+					heightPreprocess(base, 50, 0),
+					heightPreprocess(base, 100, 20),
+					heightPreprocess(base, 80, -20),
+					heightBinarize(base, 128),
+					heightBinarize(base, 100),
+					heightBinarize(base, 150)
+				];
+				for (var vi = 0; vi < variants.length; vi++) {
+					var v = variants[vi];
+					qr = window.jsQR(new Uint8ClampedArray(v.data), v.width, v.height, { inversionAttempts: 'attemptBoth' });
+					if (qr && qr.data) break;
+				}
+			}
 			URL.revokeObjectURL(url);
-			var imgData = ctx.getImageData(0, 0, w, h);
-			var qr = window.jsQR(new Uint8ClampedArray(imgData.data), w, h, { inversionAttempts: 'attemptBoth' });
-			if (!qr) { setHeightMsg('没识别到二维码，请上传清晰的二维码截图', true); return; }
+			if (!qr || !qr.data) { setHeightMsg('没识别到二维码，请上传清晰的二维码截图', true); return; }
 			var r = parseSkyQr(qr.data);
 			renderHeightResult(r);
 			setHeightMsg('');
