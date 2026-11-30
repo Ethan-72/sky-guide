@@ -323,8 +323,16 @@
 		});
 		strip.appendChild(card);
 		if (schedule) {
-			var line = pickFurnitureLine(schedule.text);
-			if (line) desc.textContent = line.length > 22 ? line.slice(0, 22) + '…' : line;
+			/* 快照日期不是今天时明确标注，防止抓取失败时旧数据冒充「今日日程」 */
+			var _t = new Date();
+			var _today = '' + _t.getFullYear() + ('0' + (_t.getMonth() + 1)).slice(-2) + ('0' + _t.getDate()).slice(-2);
+			var _sd = String(schedule.date || '').replace(/-/g, '');
+			if (_sd && _sd !== _today) {
+				desc.textContent = '快照 ' + String(schedule.date) + ' · 可能未更新';
+			} else {
+				var line = pickFurnitureLine(schedule.text);
+				if (line) desc.textContent = line.length > 22 ? line.slice(0, 22) + '…' : line;
+			}
 		}
 	}
 
@@ -571,7 +579,25 @@
 		laugh: '大笑', duetdance: '双人舞', doublefive: '击掌', thumbsup: '点赞', wise: '智慧',
 		chestpound: '捶胸', sneaky: '蹑手蹑脚', shh: '嘘', point: '指', float: '漂浮',
 		lazycool: '耍酷', manta: '鳐鲲', crabvoice: '螃蟹叫',
-		cry_02: '哭·2', seek_02: '寻找·2', proud_02: '骄傲·2'
+		cry_02: '哭·2', seek_02: '寻找·2', proud_02: '骄傲·2',
+		handshake: '握手', plead: '恳求', ghost_02: '幽灵·2', dustoff: '掸灰', rhythmicclap: '打拍子',
+		slouch: '懒散', whistle: '吹口哨', peek: '偷看', muscle: '肌肉', raisetheroof: '举手狂欢',
+		anxious: '焦虑', darkvoidspace02: '暗黑虚空·2', shrug: '耸肩', tsktsk: '啧啧', force: '发力',
+		nightbird: '夜鸟', bubbles: '泡泡', scare: '吓唬', ap20cobbler: '鞋匠', wait: '等待',
+		pout: '撅嘴', beacon: '发光', windpose: '迎风', voila: '变出来', wave_02: '挥手·2',
+		salutation: '致意', facepalm: '捂脸', pointup: '指天', ouch: '哎哟', playfight: '打闹',
+		lookaround: '张望', mope: '忧郁', bearhug: '熊抱', celebrate: '庆祝', showdance: '秀舞',
+		jelly: '果冻抖', eww: '呃', handstand_02: '倒立·2', darkvoidspace01: '暗黑虚空·1', gloat: '得意',
+		balance: '平衡', chuckle: '轻笑', come: '过来', pray_02: '祈祷·2', sneeze: '打喷嚏',
+		injured: '受伤', floatdance: '飘浮舞', pray: '祈祷', sneaky_02: '蹑手蹑脚·2', butterfly_02: '蝴蝶·2',
+		sorry: '道歉', awww: '哎呀', doze: '打盹', whale: '鲸鱼', lightvoidspace02: '光之虚空·2', wave: '挥手',
+		stretch: '伸懒腰', jollydance: '欢乐舞', kungfu: '功夫', sparkler: '仙女棒', dance: '跳舞',
+		nod: '点头', sarcastic: '嘲讽', lightvoidspace01: '光之虚空·1', princesscarry: '公主抱', babymanta: '小鳐鲲',
+		salute: '敬礼', tiptoe: '踮脚', bellyscratch: '挠肚子', welcome: '欢迎', cheer: '欢呼',
+		rally: '助威', twirl: '旋转', grumpy: '生气', brave: '勇敢', sass: '神气', scheme: '谋划',
+		spintrick: '旋转特技', armwave: '挥臂', marching: '齐步走', evillaugh: '坏笑', loopdance: '循环舞',
+		sidehug: '侧抱', ap20haberdasher: '服饰商', beckon: '招手', headbob: '晃头', yawn: '打哈欠',
+		ap20lapidary: '宝石匠', bow: '鞠躬', ap20modiste: '时装师'
 	};
 
 	function renderWing(body, queryTime) {
@@ -1238,7 +1264,6 @@ var QR_LIB_URLS = [
 	}
 	setInterval(ensureHeightCard, 1500);
 	ensureHeightCard();
-
 
 	renderList();
 	updStat();
