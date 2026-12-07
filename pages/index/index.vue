@@ -367,22 +367,14 @@
 									</view>
 								</view>
 							</view>
-							<view class="settings-actions">
-								<view class="save-btn save-btn-dark" hover-class="save-btn-active" :hover-stay-time="80" @click="clearAllWalls">
-									<text class="save-btn-txt">恢复默认背景</text>
-								</view>
-							</view>
 						</view>
 
-						<view class="settings-group">
-							<text class="settings-group-title">主题</text>
-							<view class="settings-actions">
-								<view class="save-btn" hover-class="save-btn-active" :hover-stay-time="80" @click="resetThemeAuto">
-									<text class="save-btn-txt">恢复自动日夜</text>
-								</view>
+						<view class="settings-actions settings-actions-main">
+							<view class="save-btn" hover-class="save-btn-active" :hover-stay-time="80" @click="restoreDefaults">
+								<text class="save-btn-txt">恢复默认设置</text>
 							</view>
-							<text class="settings-group-hint">按当前时间自动切换白天 / 夜晚；长按顶栏「日 / 夜」开关也可以恢复自动。</text>
 						</view>
+						<text class="settings-group-hint settings-hint-center">清除所有自定义壁纸，并让主题按当前时间自动切换日 / 夜。</text>
 					</view>
 				</view>
 			</view>
@@ -1382,17 +1374,27 @@ export default {
 		},
 
 		/* 全部清掉，回到默认渐变天空 */
-		clearAllWalls() {
-			// 本来就没有壁纸：不写存储、不弹提示，直接关掉设置，避免无意义刷新
-			if (!this.wallLight && !this.wallDark) {
-				this.closeSettings();
-				return;
+		/* 一键恢复默认：清壁纸 + 主题回到自动，避免两个「恢复…」按钮让人分不清 */
+		restoreDefaults() {
+			if (this.wallLight || this.wallDark) {
+				this.wallLight = '';
+				this.wallDark = '';
+				this.saveWalls();
 			}
-			this.wallLight = '';
-			this.wallDark = '';
-			this.saveWalls();
+
+			const t = this.autoTheme();
+			this.themeMode = 'auto';
+			uni.setStorageSync(MODE_KEY, 'auto');
+			uni.removeStorageSync(CACHE_KEY);
+			if (t !== this.theme) {
+				this.crossfadeBg(t, this.phase);
+				this.theme = t;
+				this.slideTo('seg', t === 'dark' ? 1 : 0);
+				this.applyThemeBackground();
+			}
+
 			this.closeSettings();
-			uni.showToast({ title: '已恢复默认背景', icon: 'none' });
+			uni.showToast({ title: '已恢复默认设置', icon: 'none' });
 		},
 
 		/* ---------------- 整页刷新 ---------------- */
@@ -2731,12 +2733,23 @@ export default {
 	color: #FFFFFF;
 }
 
-.settings-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 16rpx;
-	margin-top: 6rpx;
-}
+		.settings-actions {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: center;
+			gap: 16rpx;
+			margin-top: 6rpx;
+		}
+
+		.settings-actions-main {
+			margin-top: 28rpx;
+		}
+
+		.settings-hint-center {
+			text-align: center;
+			margin-top: 12rpx;
+			margin-bottom: 0;
+		}
 
 .refresh-spin {
 	animation: refresh-rotate 0.6s ease;
