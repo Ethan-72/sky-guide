@@ -141,6 +141,8 @@
  * ------------------------------------------------------------------
  * 全部本地逻辑，不发任何网络请求；从 pages/index/index.vue 抽出以缩小主页面体积。
  */
+import { STATIC_BASE } from '../../api/sky.js';
+
 export default {
 	name: 'play-drawer',
 
@@ -266,7 +268,7 @@ export default {
 		},
 
 		catPhotoSrc() {
-			return '/static/cats/' + this.catCoat + '.png';
+			return STATIC_BASE + '/static/cats/' + this.catCoat + '.png';
 		},
 
 		catCoatName() {
@@ -278,6 +280,18 @@ export default {
 		calcOut() {
 			return this.calcErr ? '不能除以 0' : this.calcInput;
 		}
+	},
+
+	mounted() {
+		// #ifdef H5
+		// 四张猫图一共才 140KB，进页面就预加载，切换花色时不会等下载
+		if (typeof Image !== 'undefined') {
+			this.catCoats.forEach(c => {
+				const img = new Image();
+				img.src = STATIC_BASE + '/static/cats/' + c.key + '.png';
+			});
+		}
+		// #endif
 	},
 
 	methods: {
@@ -1021,11 +1035,16 @@ export default {
 
 .sign-text {
 	margin-top: 22rpx;
+	display: block;
+	width: 100%;
 	text-align: center;
-	font-size: 26rpx;
-	line-height: 1.55;
-	letter-spacing: 1rpx;
+	font-size: 23rpx;
+	line-height: 1.7;
+	letter-spacing: 0;
 	color: var(--text);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	text-wrap: balance;
 	transition: color 0.45s;
 }
 
@@ -1059,12 +1078,17 @@ export default {
 
 .answer-text {
 	margin-top: 24rpx;
+	display: block;
+	width: 100%;
 	text-align: center;
-	font-size: 34rpx;
+	font-size: 28rpx;
 	font-weight: 600;
-	line-height: 1.45;
-	letter-spacing: 2rpx;
+	line-height: 1.6;
+	letter-spacing: 0;
 	color: var(--text);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	text-wrap: balance;
 	transition: color 0.45s;
 }
 
