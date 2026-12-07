@@ -1,5 +1,19 @@
 <template>
-	<view class="page" :class="[theme === 'dark' ? 'theme-dark' : 'theme-light', 'phase-' + phase]">
+		<view class="page" :class="[theme === 'dark' ? 'theme-dark' : 'theme-light', 'phase-' + phase]">
+
+		<!-- 双背景层：主题/时段切换时交叉淡入，避免整页背景硬切闪屏（仅 H5） -->
+		<!-- #ifdef H5 -->
+		<view
+			class="bg-layer"
+			:class="[bgATheme === 'dark' ? 'theme-dark' : 'theme-light', 'phase-' + bgAPhase]"
+			:style="{ opacity: bgShowA ? 1 : 0 }"
+		></view>
+		<view
+			class="bg-layer"
+			:class="[bgBTheme === 'dark' ? 'theme-dark' : 'theme-light', 'phase-' + bgBPhase]"
+			:style="{ opacity: bgShowA ? 0 : 1 }"
+		></view>
+		<!-- #endif -->
 
 		<!-- 自定义壁纸层：设置里上传，日夜可分别指定；只传一张时共用 -->
 		<view class="custom-wallpaper" v-if="wallUrl" :style="{ backgroundImage: 'url(' + wallUrl + ')' }"></view>
@@ -475,6 +489,12 @@ export default {
 			settingsOpen: false,
 			wallLight: '', // 白天壁纸 dataURL；为空时回落到另一张或默认渐变
 			wallDark: '', // 夜晚壁纸 dataURL
+			// H5 背景交叉淡入：两层轮流显示旧/新渐变，避免主题切换硬闪
+			bgShowA: true,
+			bgATheme: 'dark',
+			bgAPhase: 'day',
+			bgBTheme: 'dark',
+			bgBPhase: 'day',
 
 			// -------- 一键生成分享图（Canvas 离屏绘制） --------
 			sharing: false, // 正在生成中，防重复点击
@@ -673,6 +693,11 @@ export default {
 		this.refreshPhase();
 		this.applyThemeBackground();
 		this.loadWalls();
+
+		// 背景两层初始化为当前主题/时段，首屏不做淡入动画
+		this.bgATheme = this.bgBTheme = this.theme;
+		this.bgAPhase = this.bgBPhase = this.phase;
+		this.bgShowA = true;
 		// 滑块初始位置直接对齐当前状态，首屏不播放动画
 		this.dayTabIdx = this.dayOffset + 1;
 		this.segIdx = this.theme === 'dark' ? 1 : 0;
@@ -717,6 +742,7 @@ export default {
 		if (this.themeMode === 'auto') {
 			const t = this.autoTheme();
 			if (t !== this.theme) {
+				this.crossfadeBg(t, this.phase);
 				this.theme = t;
 				this.slideTo('seg', t === 'dark' ? 1 : 0);
 				this.applyThemeBackground();
@@ -1143,12 +1169,29 @@ export default {
 		},
 
 		/* ---------------- 主题切换 ---------------- */
+		/* H5 背景交叉淡入：隐藏层先换成新主题/时段，再切换显示层，旧层淡出、新层淡入。
+		   .page 自身的渐变也同步变了，但因为被旧层盖住，不会看到硬切闪屏。 */
+		crossfadeBg(theme, phase) {
+			// #ifdef H5
+			if (this.bgShowA) {
+				this.bgBTheme = theme;
+				this.bgBPhase = phase;
+				this.bgShowA = false;
+			} else {
+				this.bgATheme = theme;
+				this.bgAPhase = phase;
+				this.bgShowA = true;
+			}
+			// #endif
+		},
+
 		toggleTheme(fromDrag) {
 			const next = this.theme === 'dark' ? 'light' : 'dark';
 			if (!fromDrag) {
 				this.pulsePress('seg');
 				this.slideTo('seg', next === 'dark' ? 1 : 0);
 			}
+			this.crossfadeBg(next, this.phase);
 			this.theme = next;
 			this.themeMode = 'manual'; // 用户手动选过，之后不再被时间覆盖
 			uni.setStorageSync(CACHE_KEY, this.theme);
@@ -1172,7 +1215,10 @@ export default {
 		},
 		refreshPhase() {
 			const p = this.autoPhase();
-			if (p !== this.phase) this.phase = p;
+			if (p !== this.phase) {
+				this.crossfadeBg(this.theme, p);
+				this.phase = p;
+			}
 		},
 
 		/* 长按切换控件：恢复「按时间自动」 */
@@ -1180,7 +1226,9 @@ export default {
 			this.themeMode = 'auto';
 			uni.setStorageSync(MODE_KEY, 'auto');
 			uni.removeStorageSync(CACHE_KEY);
-			this.theme = this.autoTheme();
+			const t = this.autoTheme();
+			this.crossfadeBg(t, this.phase);
+			this.theme = t;
 			this.slideTo('seg', this.theme === 'dark' ? 1 : 0);
 			this.applyThemeBackground();
 			uni.showToast({ title: '已恢复自动日夜', icon: 'none' });
@@ -1335,9 +1383,15 @@ export default {
 
 		/* 全部清掉，回到默认渐变天空 */
 		clearAllWalls() {
+			// 本来就没有壁纸：不写存储、不弹提示，直接关掉设置，避免无意义刷新
+			if (!this.wallLight && !this.wallDark) {
+				this.closeSettings();
+				return;
+			}
 			this.wallLight = '';
 			this.wallDark = '';
 			this.saveWalls();
+			this.closeSettings();
 			uni.showToast({ title: '已恢复默认背景', icon: 'none' });
 		},
 
@@ -2536,6 +2590,22 @@ export default {
 	line-height: 1;
 	color: var(--text);
 	transition: color 0.45s;
+}
+
+/* ---------- 背景交叉淡入层：主题/时段切换时旧层淡出、新层淡入，避免整页硬闪 ---------- */
+.bg-layer {
+	position: fixed;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 0;
+	background-color: var(--bg);
+	background-image: var(--bg-grad);
+	background-size: cover;
+	background-position: center;
+	pointer-events: none;
+	transition: opacity 0.5s ease;
 }
 
 /* ---------- 自定义壁纸层：铺满视口，垫在光斑之下 ---------- */
