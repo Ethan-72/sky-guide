@@ -127,6 +127,11 @@
 			<!-- #endif -->
 
 			<!-- 任务列表 -->
+			<view class="section">
+				<text class="section-title">每日任务</text>
+				<text class="section-hint">点击任务可查看图文攻略</text>
+			</view>
+
 			<view class="glass list">
 				<view
 					class="task"
@@ -178,7 +183,11 @@
 				<text class="section-hint">左右滑动</text>
 			</view>
 
-			<view v-if="isToday" class="guide-strip">
+			<view
+				v-if="isToday"
+				class="guide-strip"
+				@mousedown.prevent="guideDragStart"
+			>
 				<!-- 季蜡位置已提前到「每日任务」上方单独展示，这里跳过，其余卡保持原索引 -->
 				<template v-for="(g, i) in guides" :key="g.key">
 					<view
@@ -725,6 +734,7 @@ export default {
 		// 页面销毁时停掉弹簧循环，避免 rAF 泄漏
 		this.stopSpring('day');
 		this.stopSpring('seg');
+		this.guideDragEnd();
 	},
 
 	// 回到前台：①立刻校准时钟 ②自动模式按当前时间重新判定主题 ③数据过期则静默重拉
@@ -1361,7 +1371,7 @@ export default {
 			if (slot === 'dark') this.wallDark = data;
 			else this.wallLight = data;
 			this.saveWalls();
-			this.closeSettings();
+			// 上传完保持设置弹层打开，方便继续上传另一时段的壁纸 / 清除
 			uni.showToast({ title: '壁纸已更新', icon: 'none' });
 		},
 
@@ -1985,8 +1995,49 @@ export default {
 			return g.desc || '点击查看';
 		},
 
+		/* ---------------- 更多攻略：鼠标拖拽横滑（H5） ---------------- */
+		/* 原生 overflow-x:auto 在手机上可触摸滑动，但桌面鼠标按住拖不动；
+		   这里补一套鼠标拖拽，直接改 scrollLeft，拖完抑制误点击。 */
+		guideDragStart(e) {
+			// #ifdef H5
+			if (!e || e.type !== 'mousedown' || e.button !== 0) return;
+			const el = document.querySelector('.guide-strip');
+			if (!el || el.scrollWidth <= el.clientWidth) return;
+			this._guideDrag = { el, x0: e.clientX, left0: el.scrollLeft, moved: false };
+			this._guideMove = ev => this.guideDragMove(ev);
+			this._guideUp = () => this.guideDragEnd();
+			window.addEventListener('mousemove', this._guideMove);
+			window.addEventListener('mouseup', this._guideUp);
+			// #endif
+		},
+
+		guideDragMove(e) {
+			const d = this._guideDrag;
+			if (!d) return;
+			const dx = e.clientX - d.x0;
+			if (Math.abs(dx) > 4) d.moved = true;
+			d.el.scrollLeft = d.left0 - dx;
+		},
+
+		guideDragEnd() {
+			const d = this._guideDrag;
+			if (d && d.moved) {
+				// 拖完短时间内抑制卡片点击，避免松手误打开弹层
+				this._guideNoClick = true;
+				setTimeout(() => { this._guideNoClick = false; }, 120);
+			}
+			this._guideDrag = null;
+			if (typeof window !== 'undefined') {
+				if (this._guideMove) window.removeEventListener('mousemove', this._guideMove);
+				if (this._guideUp) window.removeEventListener('mouseup', this._guideUp);
+			}
+			this._guideMove = null;
+			this._guideUp = null;
+		},
+
 		/* 打开弹层；失败过的会重新拉起 */
 		openGuide(i) {
+			if (this._guideNoClick) return;
 			const g = this.guides[i];
 			if (!g) return;
 			if (g.status === 'closed') {
@@ -3351,6 +3402,12 @@ export default {
 	overflow-y: hidden;
 	-webkit-overflow-scrolling: touch;
 	scrollbar-width: none;
+	cursor: grab;
+	user-select: none;
+}
+
+.guide-strip:active {
+	cursor: grabbing;
 }
 
 .guide-strip::-webkit-scrollbar {

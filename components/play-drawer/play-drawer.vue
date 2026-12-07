@@ -368,7 +368,7 @@ export default {
 			}
 		},
 
-		// 现场合成一记轻柔的「呼噜~」：低频三角波 + 缓慢颤音(LFO)
+		// 现场合成一记柔和的「呼噜~」：低频正弦 + 轻微颤音 + 低通，避免刺耳
 		purr() {
 			try {
 				this.ensureAudio();
@@ -378,30 +378,37 @@ export default {
 				const t = ac.currentTime;
 
 				const osc = ac.createOscillator();
-				osc.type = 'triangle';
-				osc.frequency.setValueAtTime(240, t);
-				osc.frequency.linearRampToValueAtTime(205, t + 0.4);
+				osc.type = 'sine'; // 正弦比三角波柔和得多
+				osc.frequency.setValueAtTime(128, t);
+				osc.frequency.linearRampToValueAtTime(104, t + 0.5);
+
 				const g = ac.createGain();
 				g.gain.setValueAtTime(0.0001, t);
-				g.gain.exponentialRampToValueAtTime(0.22, t + 0.05);
-				g.gain.setValueAtTime(0.22, t + 0.22);
-				g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+				g.gain.exponentialRampToValueAtTime(0.1, t + 0.08);
+				g.gain.setValueAtTime(0.1, t + 0.28);
+				g.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
 
-				// 颤音 LFO：26Hz 调制音量，制造"呼噜噜"的颗粒感
+				// 轻微颤音：22Hz 调制音量，幅度很小，只留呼噜的颗粒感，不嗡嗡响
 				const lfo = ac.createOscillator();
 				lfo.type = 'sine';
-				lfo.frequency.value = 26;
+				lfo.frequency.value = 22;
 				const lfoGain = ac.createGain();
-				lfoGain.gain.value = 0.12;
+				lfoGain.gain.value = 0.018;
 				lfo.connect(lfoGain);
 				lfoGain.connect(g.gain);
 
+				// 低通滤掉高频毛刺，听起来更闷、更像舒服的呼噜
+				const lp = ac.createBiquadFilter();
+				lp.type = 'lowpass';
+				lp.frequency.value = 420;
+
 				osc.connect(g);
-				g.connect(ac.destination);
+				g.connect(lp);
+				lp.connect(ac.destination);
 				osc.start(t);
 				lfo.start(t);
-				osc.stop(t + 0.46);
-				lfo.stop(t + 0.46);
+				osc.stop(t + 0.56);
+				lfo.stop(t + 0.56);
 			} catch (e) {
 				// 不支持或被拦截时静音，不影响计数
 			}
