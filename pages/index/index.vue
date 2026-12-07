@@ -1,6 +1,9 @@
 <template>
 	<view class="page" :class="[theme === 'dark' ? 'theme-dark' : 'theme-light', 'phase-' + phase]">
 
+		<!-- 自定义壁纸层：设置里上传，日夜可分别指定；只传一张时共用 -->
+		<view class="custom-wallpaper" v-if="wallUrl" :style="{ backgroundImage: 'url(' + wallUrl + ')' }"></view>
+
 		<!-- 液态玻璃背后的彩色光斑 -->
 		<view class="blob blob-1"></view>
 		<view class="blob blob-2"></view>
@@ -28,6 +31,12 @@
 						<view class="seg-item"><text class="seg-txt" :class="{ 'seg-txt-on': theme === 'light' }" :style="segTxtStyle(0)">日</text></view>
 						<view class="seg-item"><text class="seg-txt" :class="{ 'seg-txt-on': theme === 'dark' }" :style="segTxtStyle(1)">夜</text></view>
 					</view>
+
+					<!-- #ifdef H5 -->
+					<view class="settings-btn" @click="openSettings">
+						<text class="settings-icon">&#9881;</text>
+					</view>
+					<!-- #endif -->
 
 					<view class="refresh-btn" @click="reloadPage">
 						<text class="refresh-icon" :class="{ 'refresh-spin': reloading }">&#8635;</text>
@@ -306,6 +315,64 @@
 				</view>
 			</view>
 
+			<!-- 设置弹层：自定义壁纸 + 主题入口 -->
+			<view class="sheet-mask" v-if="settingsOpen" @click="closeSettings">
+				<view class="sheet glass" @click.stop>
+					<view class="sheet-head">
+						<text class="sheet-title">设置</text>
+						<view class="sheet-close" @click="closeSettings">
+							<text class="sheet-close-txt">关闭</text>
+						</view>
+					</view>
+
+					<view class="sheet-body settings-body">
+						<view class="settings-group">
+							<text class="settings-group-title">自定义壁纸</text>
+							<text class="settings-group-hint">只上传一张时，白天黑夜共用这张壁纸；两张都上传后日夜分别使用。点击缩略图可随时更换。</text>
+							<view class="settings-row">
+								<view class="wall-item" @click="chooseWall('light')">
+									<view class="wall-thumb">
+										<image v-if="wallLight" class="wall-thumb-img" :src="wallLight" mode="aspectFill"></image>
+										<text v-else class="wall-plus">＋</text>
+									</view>
+									<text class="wall-name">白天壁纸</text>
+									<text class="wall-act">{{ wallLight ? '点击更换 / 清除' : '点击上传' }}</text>
+									<view class="wall-clear" v-if="wallLight" @click.stop="clearWall('light')">
+										<text class="wall-clear-txt">清除</text>
+									</view>
+								</view>
+								<view class="wall-item" @click="chooseWall('dark')">
+									<view class="wall-thumb">
+										<image v-if="wallDark" class="wall-thumb-img" :src="wallDark" mode="aspectFill"></image>
+										<text v-else class="wall-plus">＋</text>
+									</view>
+									<text class="wall-name">夜晚壁纸</text>
+									<text class="wall-act">{{ wallDark ? '点击更换 / 清除' : '点击上传' }}</text>
+									<view class="wall-clear" v-if="wallDark" @click.stop="clearWall('dark')">
+										<text class="wall-clear-txt">清除</text>
+									</view>
+								</view>
+							</view>
+							<view class="settings-actions">
+								<view class="save-btn save-btn-dark" hover-class="save-btn-active" :hover-stay-time="80" @click="clearAllWalls">
+									<text class="save-btn-txt">恢复默认背景</text>
+								</view>
+							</view>
+						</view>
+
+						<view class="settings-group">
+							<text class="settings-group-title">主题</text>
+							<view class="settings-actions">
+								<view class="save-btn" hover-class="save-btn-active" :hover-stay-time="80" @click="resetThemeAuto">
+									<text class="save-btn-txt">恢复自动日夜</text>
+								</view>
+							</view>
+							<text class="settings-group-hint">按当前时间自动切换白天 / 夜晚；长按顶栏「日 / 夜」开关也可以恢复自动。</text>
+						</view>
+					</view>
+				</view>
+			</view>
+
 			<!-- 娱乐模块（摸小猫 / 抽签 / 答案之书 / 计算器）已拆到 components/play-drawer -->
 			<play-drawer />
 
@@ -344,6 +411,7 @@ import {
 /* 本页只保留与 UI 直接相关的本地状态键；接口地址、密钥、控速队列都在 api/sky.js */
 const CACHE_KEY = 'sky_guide_theme';
 const MODE_KEY = 'sky_guide_theme_mode';
+const WALL_KEY = 'sky_guide_wallpaper'; // 自定义壁纸：{ light: dataURL, dark: dataURL }
 const ARCHIVE_KEY = 'sky_guide_archive'; // 接口只给今天，昨天回看靠本地存档
 const DAY_START_HOUR = 6;
 const DAY_END_HOUR = 18;
@@ -402,6 +470,11 @@ export default {
 			segPress: false,
 
 			reloading: false,
+
+			// -------- 设置弹层与自定义壁纸 --------
+			settingsOpen: false,
+			wallLight: '', // 白天壁纸 dataURL；为空时回落到另一张或默认渐变
+			wallDark: '', // 夜晚壁纸 dataURL
 
 			// -------- 一键生成分享图（Canvas 离屏绘制） --------
 			sharing: false, // 正在生成中，防重复点击
@@ -505,6 +578,12 @@ export default {
 			return { width: Math.round(w) + 'px', height: Math.round(h) + 'px' };
 		},
 
+		// 当前应展示的壁纸：优先本主题那张，缺省时共用另一张（只传一张 → 日夜都用它）
+		wallUrl() {
+			if (this.theme === 'dark') return this.wallDark || this.wallLight;
+			return this.wallLight || this.wallDark;
+		},
+
 		emptyText() {
 			if (this.dayOffset === 1) {
 				return this.tomorrowLoading ? '正在获取明天的任务…' : '暂时没拿到明天的任务，点上方「明天」可重试';
@@ -593,7 +672,7 @@ export default {
 		}
 		this.refreshPhase();
 		this.applyThemeBackground();
-
+		this.loadWalls();
 		// 滑块初始位置直接对齐当前状态，首屏不播放动画
 		this.dayTabIdx = this.dayOffset + 1;
 		this.segIdx = this.theme === 'dark' ? 1 : 0;
@@ -1123,6 +1202,143 @@ export default {
 				backgroundColorBottom: bg
 			});
 			// #endif
+		},
+
+		/* ---------------- 设置弹层 + 自定义壁纸 ---------------- */
+		openSettings() {
+			this.settingsOpen = true;
+		},
+
+		closeSettings() {
+			this.settingsOpen = false;
+		},
+
+		/* 从本地存储恢复壁纸（dataURL 较大，上传时已压缩，localStorage 可承受） */
+		loadWalls() {
+			try {
+				const o = JSON.parse(uni.getStorageSync(WALL_KEY) || '{}');
+				this.wallLight = o.light || '';
+				this.wallDark = o.dark || '';
+			} catch (e) {
+				// 存了坏数据就当没有
+			}
+		},
+
+		saveWalls() {
+			uni.setStorageSync(WALL_KEY, JSON.stringify({ light: this.wallLight, dark: this.wallDark }));
+		},
+
+		/* 选择壁纸：slot = light / dark；只传一张时日夜共用（wallUrl 已兜底） */
+		chooseWall(slot) {
+			uni.chooseImage({
+				count: 1,
+				sizeType: ['compressed'],
+				success: res => {
+					const filePath = res.tempFilePaths && res.tempFilePaths[0];
+					const file = res.tempFiles && res.tempFiles[0];
+					if (!filePath && !file) return;
+					// #ifdef H5
+					this.compressWallH5(slot, file || filePath);
+					// #endif
+					// #ifndef H5
+					this.readWallNative(slot, filePath);
+					// #endif
+				}
+			});
+		},
+
+		// #ifdef H5
+		/* H5：压到长边 1600 以内的 JPEG，避免 dataURL 超出 localStorage 配额 */
+		compressWallH5(slot, file) {
+			uni.showLoading({ title: '处理中…' });
+			const src = typeof file === 'string' ? file : (window.URL && URL.createObjectURL ? URL.createObjectURL(file) : '');
+			if (!src) {
+				uni.hideLoading();
+				uni.showToast({ title: '图片读取失败', icon: 'none' });
+				return;
+			}
+			const img = new Image();
+			img.onload = () => {
+				try {
+					const maxSide = 1600;
+					const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+					const w = Math.max(1, Math.round(img.naturalWidth * scale));
+					const h = Math.max(1, Math.round(img.naturalHeight * scale));
+					const cv = document.createElement('canvas');
+					cv.width = w;
+					cv.height = h;
+					cv.getContext('2d').drawImage(img, 0, 0, w, h);
+					this.saveWall(slot, cv.toDataURL('image/jpeg', 0.85));
+				} catch (e) {
+					// 画布不可用兜底：直接读原图
+					if (typeof file !== 'string' && file) {
+						const fr = new FileReader();
+						fr.onload = () => this.saveWall(slot, fr.result);
+						fr.onerror = () => uni.showToast({ title: '图片读取失败', icon: 'none' });
+						fr.readAsDataURL(file);
+					} else {
+						this.saveWall(slot, src);
+					}
+				}
+				if (typeof file !== 'string' && window.URL && URL.revokeObjectURL) URL.revokeObjectURL(src);
+				uni.hideLoading();
+			};
+			img.onerror = () => {
+				uni.hideLoading();
+				uni.showToast({ title: '图片读取失败', icon: 'none' });
+			};
+			img.src = src;
+		},
+		// #endif
+
+		// #ifndef H5
+		/* 小程序 / App 保底：读 base64 存 dataURL（关键部署形态是 H5，这里保证不报错） */
+		readWallNative(slot, filePath) {
+			if (!filePath) return;
+			uni.showLoading({ title: '处理中…' });
+			try {
+				const fs = uni.getFileSystemManager();
+				const ext = (filePath.split('.').pop() || 'png').toLowerCase();
+				const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/png';
+				fs.readFile({
+					filePath,
+					encoding: 'base64',
+					success: res => this.saveWall(slot, 'data:' + mime + ';base64,' + res.data),
+					fail: () => {
+						uni.hideLoading();
+						uni.showToast({ title: '图片读取失败', icon: 'none' });
+					},
+					complete: () => uni.hideLoading()
+				});
+			} catch (e) {
+				uni.hideLoading();
+				uni.showToast({ title: '当前环境暂不支持上传壁纸', icon: 'none' });
+			}
+		},
+		// #endif
+
+		saveWall(slot, data) {
+			if (slot === 'dark') this.wallDark = data;
+			else this.wallLight = data;
+			this.saveWalls();
+			this.closeSettings();
+			uni.showToast({ title: '壁纸已更新', icon: 'none' });
+		},
+
+		/* 清除某一时段的壁纸：清完后另一张还在就继续共用 */
+		clearWall(slot) {
+			if (slot === 'dark') this.wallDark = '';
+			else this.wallLight = '';
+			this.saveWalls();
+			uni.showToast({ title: '已清除', icon: 'none' });
+		},
+
+		/* 全部清掉，回到默认渐变天空 */
+		clearAllWalls() {
+			this.wallLight = '';
+			this.wallDark = '';
+			this.saveWalls();
+			uni.showToast({ title: '已恢复默认背景', icon: 'none' });
 		},
 
 		/* ---------------- 整页刷新 ---------------- */
@@ -2296,6 +2512,160 @@ export default {
 	line-height: 1;
 	color: var(--text);
 	transition: color 0.45s;
+}
+
+/* ---------- 设置按钮（与刷新按钮同款圆钮） ---------- */
+.settings-btn {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 60rpx;
+	height: 60rpx;
+	margin-left: 8rpx;
+	border-radius: 50%;
+	transition: transform 0.15s ease;
+}
+
+.settings-btn:active {
+	transform: scale(0.9);
+}
+
+.settings-icon {
+	font-size: 30rpx;
+	line-height: 1;
+	color: var(--text);
+	transition: color 0.45s;
+}
+
+/* ---------- 自定义壁纸层：铺满视口，垫在光斑之下 ---------- */
+.custom-wallpaper {
+	position: fixed;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 0;
+	background-size: cover;
+	background-position: center;
+	background-repeat: no-repeat;
+	pointer-events: none;
+}
+
+/* 壁纸上的柔和遮罩：保证玻璃卡片上的文字仍可读 */
+.custom-wallpaper::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	background: rgba(240, 244, 252, 0.14);
+}
+
+.theme-dark .custom-wallpaper::after {
+	background: linear-gradient(180deg, rgba(4, 6, 12, 0.30) 0%, rgba(4, 6, 12, 0.42) 100%);
+}
+
+/* ---------- 设置弹层 ---------- */
+.settings-body {
+	padding-bottom: 8rpx;
+}
+
+.settings-group {
+	margin-bottom: 36rpx;
+}
+
+.settings-group-title {
+	display: block;
+	font-size: 28rpx;
+	font-weight: 700;
+	color: var(--text);
+	margin-bottom: 8rpx;
+}
+
+.settings-group-hint {
+	display: block;
+	font-size: 22rpx;
+	color: var(--text-dim);
+	line-height: 1.6;
+	margin-bottom: 18rpx;
+}
+
+.settings-row {
+	display: flex;
+	gap: 20rpx;
+}
+
+.wall-item {
+	flex: 1;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	min-width: 0;
+}
+
+.wall-thumb {
+	position: relative;
+	width: 100%;
+	height: 180rpx;
+	border-radius: 20rpx;
+	overflow: hidden;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: var(--seg-bg);
+	border: 1rpx solid var(--glass-bd);
+	box-sizing: border-box;
+}
+
+.wall-thumb-img {
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+
+.wall-plus {
+	font-size: 44rpx;
+	color: var(--text-faint);
+}
+
+.wall-name {
+	display: block;
+	margin-top: 10rpx;
+	font-size: 24rpx;
+	color: var(--text);
+	text-align: center;
+}
+
+.wall-act {
+	display: block;
+	font-size: 20rpx;
+	color: var(--text-faint);
+	text-align: center;
+	margin-top: 4rpx;
+}
+
+.wall-clear {
+	position: absolute;
+	top: 8rpx;
+	right: 8rpx;
+	padding: 4rpx 14rpx;
+	border-radius: 999rpx;
+	background-color: rgba(0, 0, 0, 0.45);
+}
+
+.wall-clear-txt {
+	font-size: 20rpx;
+	color: #FFFFFF;
+}
+
+.settings-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16rpx;
+	margin-top: 6rpx;
 }
 
 .refresh-spin {
