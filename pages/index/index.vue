@@ -1,5 +1,5 @@
 <template>
-		<view class="page" :class="[theme === 'dark' ? 'theme-dark' : 'theme-light', 'phase-' + phase]">
+		<view class="page" :class="[theme === 'dark' ? 'theme-dark' : 'theme-light', 'phase-' + phase, glassMode === 'clear' ? 'glass-clear' : 'glass-frost']">
 
 		<!-- 双背景层：主题/时段切换时交叉淡入，避免整页背景硬切闪屏（仅 H5） -->
 		<!-- #ifdef H5 -->
@@ -360,6 +360,27 @@
 
 					<view class="sheet-body settings-body">
 						<view class="settings-group">
+							<text class="settings-group-title">玻璃效果</text>
+							<text class="settings-group-hint">毛玻璃是原来那套厚雾面质感；透明玻璃更薄更透，能看清背后的壁纸和光斑。选择会记住。</text>
+							<view class="glass-pick">
+								<view class="glass-pick-item" :class="{ 'glass-pick-on': glassMode === 'frost' }" @click="setGlassMode('frost')">
+									<view class="glass-pick-preview glass-pick-prev-frost">
+										<view class="glass-pick-prev-card"></view>
+									</view>
+									<text class="glass-pick-txt">毛玻璃</text>
+									<text class="glass-pick-tag" v-if="glassMode === 'frost'">当前</text>
+								</view>
+								<view class="glass-pick-item" :class="{ 'glass-pick-on': glassMode === 'clear' }" @click="setGlassMode('clear')">
+									<view class="glass-pick-preview glass-pick-prev-clear">
+										<view class="glass-pick-prev-card"></view>
+									</view>
+									<text class="glass-pick-txt">透明玻璃</text>
+									<text class="glass-pick-tag" v-if="glassMode === 'clear'">当前</text>
+								</view>
+							</view>
+						</view>
+
+						<view class="settings-group">
 							<text class="settings-group-title">自定义壁纸</text>
 							<text class="settings-group-hint">只上传一张时，白天黑夜共用这张壁纸；两张都上传后日夜分别使用。点击缩略图可随时更换。</text>
 							<view class="settings-row">
@@ -437,6 +458,7 @@ import {
 const CACHE_KEY = 'sky_guide_theme';
 const MODE_KEY = 'sky_guide_theme_mode';
 const WALL_KEY = 'sky_guide_wallpaper'; // 自定义壁纸：{ light: dataURL, dark: dataURL }
+const GLASS_KEY = 'sky_guide_glass_mode'; // 玻璃效果：frost 毛玻璃 / clear 透明玻璃
 const ARCHIVE_KEY = 'sky_guide_archive'; // 接口只给今天，昨天回看靠本地存档
 const DAY_START_HOUR = 6;
 const DAY_END_HOUR = 18;
@@ -498,6 +520,7 @@ export default {
 
 			// -------- 设置弹层与自定义壁纸 --------
 			settingsOpen: false,
+			glassMode: 'frost', // 玻璃效果：frost 毛玻璃 / clear 透明玻璃
 			wallLight: '', // 白天壁纸 dataURL；为空时回落到另一张或默认渐变
 			wallDark: '', // 夜晚壁纸 dataURL
 			// H5 背景交叉淡入：两层轮流显示旧/新渐变，避免主题切换硬闪
@@ -692,6 +715,12 @@ export default {
 		}
 
 		// 主题：用户手动切换过就尊重手动选择，否则按当前时间自动（白天白、夜里黑）
+		// 玻璃效果：记住上次选择
+		try {
+			const gm = uni.getStorageSync(GLASS_KEY);
+			if (gm === 'clear' || gm === 'frost') this.glassMode = gm;
+		} catch (e) { /* ignore */ }
+
 		const cachedMode = uni.getStorageSync(MODE_KEY);
 		const cached = uni.getStorageSync(CACHE_KEY);
 		if (cachedMode === 'manual' && (cached === 'dark' || cached === 'light')) {
@@ -1276,6 +1305,15 @@ export default {
 
 		closeSettings() {
 			this.settingsOpen = false;
+		},
+
+		/* 玻璃效果切换：毛玻璃（厚、柔）/ 透明玻璃（薄、能看清背后的壁纸） */
+		setGlassMode(mode) {
+			if (mode !== 'clear' && mode !== 'frost') return;
+			if (this.glassMode === mode) return;
+			this.glassMode = mode;
+			try { uni.setStorageSync(GLASS_KEY, mode); } catch (e) { /* ignore */ }
+			uni.showToast({ title: mode === 'clear' ? '已切换：透明玻璃' : '已切换：毛玻璃', icon: 'none', duration: 1200 });
 		},
 
 		/* 从本地存储恢复壁纸（dataURL 较大，上传时已压缩，localStorage 可承受） */
@@ -2371,6 +2409,31 @@ export default {
 	--clock-glow: rgba(10, 132, 255, 0.30);
 }
 
+/* ---------- 玻璃效果：透明玻璃（设置弹层里切换） ----------
+   只覆盖玻璃相关的变量，文字配色仍跟随日夜主题。
+   毛玻璃 = 原来那套（默认），透明玻璃 = 更薄的底 + 更小的模糊半径。 */
+.page.glass-clear.theme-dark {
+	--glass-bg: rgba(255, 255, 255, 0.028);
+	--glass-bg-2: rgba(255, 255, 255, 0.014);
+	--glass-bd: rgba(255, 255, 255, 0.13);
+	--glass-hl: rgba(255, 255, 255, 0.34);
+	--glass-hl-btm: rgba(255, 255, 255, 0.08);
+	--glass-rim: rgba(255, 255, 255, 0.05);
+	--blur: 9px;
+	--shadow: 0 12px 30px rgba(0, 0, 0, 0.26);
+}
+
+.page.glass-clear.theme-light {
+	--glass-bg: rgba(255, 255, 255, 0.32);
+	--glass-bg-2: rgba(255, 255, 255, 0.18);
+	--glass-bd: rgba(255, 255, 255, 0.72);
+	--glass-hl: rgba(255, 255, 255, 0.92);
+	--glass-hl-btm: rgba(255, 255, 255, 0.34);
+	--glass-rim: rgba(255, 255, 255, 0.48);
+	--blur: 10px;
+	--shadow: 0 10px 26px rgba(22, 34, 56, 0.07);
+}
+
 /* ==========================================================
    动态背景：随时间变化的分时天空（iPhone 灵动壁纸风格）
    只覆盖 --bg-grad，文字 / 玻璃配色仍由日夜主题控制。
@@ -2805,6 +2868,93 @@ export default {
 .settings-row {
 	display: flex;
 	gap: 20rpx;
+}
+
+/* 玻璃效果选择：两张材质预览，点一下立即生效 */
+.glass-pick {
+	display: flex;
+	gap: 20rpx;
+}
+
+.glass-pick-item {
+	flex: 1;
+	min-width: 0;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10rpx;
+	padding: 14rpx 12rpx 16rpx;
+	border-radius: 24rpx;
+	border: 1rpx solid var(--line);
+	background-color: var(--glass-bg-2);
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	transition: border-color 0.22s ease, background-color 0.22s ease, transform 0.16s ease;
+}
+
+.glass-pick-item:active {
+	transform: scale(0.98);
+}
+
+.glass-pick-on {
+	border-color: var(--accent);
+	background-color: var(--glass-bg);
+	box-shadow: 0 0 0 1rpx var(--accent) inset, 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+/* 预览块：底图模拟背景光斑，上面压一张玻璃卡片 */
+.glass-pick-preview {
+	position: relative;
+	width: 100%;
+	height: 108rpx;
+	border-radius: 16rpx;
+	overflow: hidden;
+	background-image: radial-gradient(60% 70% at 22% 20%, rgba(96, 128, 255, 0.85) 0%, rgba(96, 128, 255, 0) 70%),
+		radial-gradient(60% 70% at 82% 76%, rgba(0, 200, 220, 0.75) 0%, rgba(0, 200, 220, 0) 72%),
+		linear-gradient(160deg, #0C1020 0%, #141026 100%);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.glass-pick-prev-card {
+	width: 76%;
+	height: 54%;
+	border-radius: 14rpx;
+	border: 1rpx solid rgba(255, 255, 255, 0.45);
+}
+
+/* 毛玻璃预览：厚底 + 大模糊（视觉上用半透明白 + 内高光模拟） */
+.glass-pick-prev-frost .glass-pick-prev-card {
+	background-color: rgba(255, 255, 255, 0.20);
+	box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.65), inset 0 -1rpx 0 rgba(255, 255, 255, 0.18);
+}
+
+/* 透明玻璃预览：几乎只剩描边，能清楚看到背后的光斑 */
+.glass-pick-prev-clear .glass-pick-prev-card {
+	background-color: rgba(255, 255, 255, 0.05);
+	border-color: rgba(255, 255, 255, 0.30);
+	box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.40);
+}
+
+.glass-pick-txt {
+	font-size: 24rpx;
+	font-weight: 600;
+	color: var(--text);
+	line-height: 1.2;
+}
+
+.glass-pick-tag {
+	position: absolute;
+	top: 8rpx;
+	right: 10rpx;
+	font-size: 18rpx;
+	line-height: 1;
+	padding: 6rpx 10rpx;
+	border-radius: 999rpx;
+	color: #071018;
+	background: var(--accent);
 }
 
 .wall-item {

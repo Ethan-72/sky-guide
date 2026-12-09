@@ -1,5 +1,5 @@
 <template>
-	<view class="page" :class="[theme === 'dark' ? 'theme-dark' : 'theme-light', 'phase-' + phase]">
+	<view class="page" :class="[theme === 'dark' ? 'theme-dark' : 'theme-light', 'phase-' + phase, glassMode === 'clear' ? 'glass-clear' : 'glass-frost']">
 		<!-- 背景光斑 -->
 		<view class="blob blob-1"></view>
 		<view class="blob blob-2"></view>
@@ -242,6 +242,7 @@ export default {
 	data() {
 		return {
 			theme: 'dark',
+			glassMode: 'frost',
 			phase: 'night',
 			result: null,
 			history: [],
@@ -320,6 +321,10 @@ export default {
 				const saved = uni.getStorageSync(DARK_MODE_KEY);
 				this.theme = saved === 'light' ? 'light' : 'dark';
 			} catch (e) { this.theme = 'dark'; }
+			try {
+				const gm = uni.getStorageSync('sky_guide_glass_mode');
+				if (gm === 'clear' || gm === 'frost') this.glassMode = gm;
+			} catch (e) { /* ignore */ }
 			this.updatePhase();
 		},
 		updatePhase() {
@@ -841,7 +846,7 @@ export default {
 	--glass-hl: rgba(255, 255, 255, 0.55);
 	--glass-hl-btm: rgba(255, 255, 255, 0.14);
 	--glass-rim: rgba(255, 255, 255, 0.06);
-	--blur: 22px;
+	--blur: 36px;
 	--line: rgba(255, 255, 255, 0.055);
 	--accent: #7FD6FF;
 	--accent-2: #B49BFF;
@@ -870,7 +875,7 @@ export default {
 	--glass-hl: rgba(255, 255, 255, 1);
 	--glass-hl-btm: rgba(255, 255, 255, 0.55);
 	--glass-rim: rgba(255, 255, 255, 0.65);
-	--blur: 18px;
+	--blur: 30px;
 	--line: rgba(11, 13, 18, 0.055);
 	--accent: #0A84FF;
 	--accent-2: #7B5CFF;
@@ -886,6 +891,29 @@ export default {
 	--err: #E0344F;
 }
 
+/* 透明玻璃（设置里切换，与首页共用同一个开关） */
+.page.glass-clear.theme-dark {
+	--glass-bg: rgba(255, 255, 255, 0.028);
+	--glass-bg-2: rgba(255, 255, 255, 0.014);
+	--glass-bd: rgba(255, 255, 255, 0.13);
+	--glass-hl: rgba(255, 255, 255, 0.34);
+	--glass-hl-btm: rgba(255, 255, 255, 0.08);
+	--glass-rim: rgba(255, 255, 255, 0.05);
+	--blur: 9px;
+	--shadow: 0 12px 30px rgba(0, 0, 0, 0.26);
+}
+
+.page.glass-clear.theme-light {
+	--glass-bg: rgba(255, 255, 255, 0.32);
+	--glass-bg-2: rgba(255, 255, 255, 0.18);
+	--glass-bd: rgba(255, 255, 255, 0.72);
+	--glass-hl: rgba(255, 255, 255, 0.92);
+	--glass-hl-btm: rgba(255, 255, 255, 0.34);
+	--glass-rim: rgba(255, 255, 255, 0.48);
+	--blur: 10px;
+	--shadow: 0 10px 26px rgba(22, 34, 56, 0.07);
+}
+
 .page {
 	position: relative;
 	min-height: 100vh;
@@ -896,8 +924,9 @@ export default {
 	overflow: hidden;
 	transition: background-color 0.45s ease, color 0.45s ease;
 }
-/* 光斑：radial-gradient 本身已是柔边，不再叠加 filter: blur()（全屏模糊层会拖慢滚动） */
-.blob { position: fixed; border-radius: 50%; pointer-events: none; z-index: 0; opacity: 0.9; will-change: auto; }
+/* 光斑：这些色块是毛玻璃的“底料”，必须保持大半径柔化，卡片后面才有可模糊的颜色变化。
+   用固定尺寸 + transform 让浏览器把它单独合成一层，代价远低于全屏重绘。 */
+.blob { position: fixed; border-radius: 50%; pointer-events: none; z-index: 0; opacity: 0.95; filter: blur(70px); transform: translate3d(0, 0, 0); will-change: transform; }
 .blob-1 { top: -240rpx; left: -180rpx; width: 680rpx; height: 680rpx; background-image: radial-gradient(circle at 50% 50%, var(--blob-a) 0%, rgba(0,0,0,0) 68%); }
 .blob-2 { top: 300rpx; right: -260rpx; width: 620rpx; height: 620rpx; background-image: radial-gradient(circle at 50% 50%, var(--blob-b) 0%, rgba(0,0,0,0) 70%); }
 .blob-3 { bottom: -180rpx; left: 40rpx; width: 560rpx; height: 560rpx; background-image: radial-gradient(circle at 50% 50%, var(--blob-c) 0%, rgba(0,0,0,0) 70%); }
