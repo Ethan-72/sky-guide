@@ -265,7 +265,8 @@ export default {
 			_canvas: null,
 			_ctx: null,
 			_tickId: null,
-			_jsQR: null
+			_jsQR: null,
+			_jsQRPromise: null
 		};
 	},
 	computed: {
@@ -301,6 +302,13 @@ export default {
 		this.canShare = typeof navigator !== 'undefined' && !!navigator.share;
 		// #endif
 		trackVisit('/pages/height/index');
+		// #ifdef H5
+		// 空闲时预取扫码库，点「扫码」时就不用等下载了
+		try {
+			const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
+			idle(() => this.ensureJsQR());
+		} catch (e) { /* ignore */ }
+		// #endif
 	},
 	onUnload() {
 		this.stopCamera();
@@ -430,33 +438,65 @@ export default {
 			// #ifdef H5
 			this.ensureJsQR().then(ok => {
 				if (!ok) { this.scanProgress = ''; this.setStatus('扫码库加载失败，请检查网络', true); return; }
-				const scales = [1, 0.5, 0.25, 0.75, 1.5, 2.0];
-				const w = img.width || img.naturalWidth;
-				const h = img.height || img.naturalHeight;
-				let found = null;
-				for (const s of scales) {
-					const cw = Math.max(1, Math.round(w * s));
-					const ch = Math.max(1, Math.round(h * s));
-					const canvas = document.createElement('canvas');
-					canvas.width = cw; canvas.height = ch;
-					const ctx = canvas.getContext('2d');
-					ctx.drawImage(img, 0, 0, cw, ch);
-					const variants = [
-						ctx.getImageData(0, 0, cw, ch),
-						this.preprocess(ctx.getImageData(0, 0, cw, ch), 50, 0),
-						this.preprocess(ctx.getImageData(0, 0, cw, ch), 100, 20),
-						this.binarize(ctx.getImageData(0, 0, cw, ch), 128)
-					];
-					for (const im of variants) {
-						const code = this._jsQR(im.data, im.width, im.height, { inversionAttempts: 'attemptBoth' });
-						if (code && code.data) { found = code.data; break; }
-					}
-					if (found) break;
-				}
-				this.scanProgress = '';
-				if (found) this.applyRaw(found);
-				else this.setStatus('没识别到二维码，请上传更清晰的截图', true);
+				this.runImageScan(img);
 			});
+			// #endif
+		},
+
+		// 分步识别：每次只做一次解码，中间让出主线程，界面不会冻结
+		async runImageScan(img) {
+			// #ifdef H5
+			const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+			const w = img.naturalWidth || img.width;
+			const h = img.naturalHeight || img.height;
+			if (!w || !h) { this.scanProgress = ''; this.setStatus('图片无效，请换一张', true); return; }
+
+			// 原图可能几千万像素，先按最长边 1200 收紧，小图才允许放大
+			const MAX = 1200;
+			const tune = Math.min(1, MAX / Math.max(w, h));
+			let factors = [1, 0.75, 0.5, 0.25].map(s => tune * s);
+			if (Math.max(w, h) < 600) factors = [1.5, 1, 0.75].map(s => Math.min(s, MAX / Math.max(w, h)));
+
+			const variants = ['raw', 'contrast', 'binarize'];
+			for (let i = 0; i < factors.length; i++) {
+				const f = factors[i];
+				const cw = Math.max(1, Math.round(w * f));
+				const ch = Math.max(1, Math.round(h * f));
+				if (cw < 40 || ch < 40) continue;
+
+				this.scanProgress = '正在识别图片…（' + (i + 1) + '/' + factors.length + '）';
+				await sleep(16);
+
+				const canvas = document.createElement('canvas');
+				canvas.width = cw;
+				canvas.height = ch;
+				const ctx = canvas.getContext('2d', { willReadFrequently: true });
+				ctx.drawImage(img, 0, 0, cw, ch);
+				let src;
+				try {
+					src = ctx.getImageData(0, 0, cw, ch);
+				} catch (e) { continue; }
+
+				for (const v of variants) {
+					await sleep(0);
+					let im = src;
+					try {
+						if (v === 'contrast') im = this.preprocess(src, 50, 0);
+						else if (v === 'binarize') im = this.binarize(src, 128);
+					} catch (e) { continue; }
+					let code = null;
+					try {
+						code = this._jsQR(im.data, im.width, im.height, { inversionAttempts: 'attemptBoth' });
+					} catch (e) { continue; }
+					if (code && code.data) {
+						this.scanProgress = '';
+						this.applyRaw(code.data);
+						return;
+					}
+				}
+			}
+			this.scanProgress = '';
+			this.setStatus('没识别到二维码，请上传更清晰的截图', true);
 			// #endif
 		},
 
@@ -491,10 +531,28 @@ export default {
 			// #ifdef H5
 			if (this._jsQR) return Promise.resolve(true);
 			if (window.jsQR) { this._jsQR = window.jsQR; return Promise.resolve(true); }
+			if (this._jsQRPromise) return this._jsQRPromise;
+			// 优先用打包进本地的 jsQR（随页面一起加载，无需额外网络等待）
+			this._jsQRPromise = import('jsqr')
+				.then(mod => {
+					const fn = mod && (mod.default || mod);
+					if (typeof fn === 'function') { this._jsQR = fn; return true; }
+					return this.loadJsQRFromCdn();
+				})
+				.catch(() => this.loadJsQRFromCdn());
+			return this._jsQRPromise;
+			// #endif
+			// #ifndef H5
+			return Promise.resolve(false);
+			// #endif
+		},
+
+		// 兜底：本地模块异常时才走 CDN
+		loadJsQRFromCdn() {
+			// #ifdef H5
 			const urls = [
 				'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
-				'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js',
-				'https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.js'
+				'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js'
 			];
 			return new Promise(resolve => {
 				let i = 0;
@@ -551,38 +609,70 @@ export default {
 			const video = document.createElement('video');
 			video.srcObject = this._scanStream;
 			video.setAttribute('playsinline', 'true');
+			video.setAttribute('muted', 'true');
+			video.muted = true;
 			video.style.width = '100%';
 			video.style.height = '100%';
 			video.style.objectFit = 'cover';
 			stage.innerHTML = '';
 			stage.appendChild(video);
 			this._video = video;
-			video.play();
+			const p = video.play();
+			if (p && p.catch) p.catch(() => {});
 
 			const canvas = document.createElement('canvas');
 			this._canvas = canvas;
 			this._ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-			const tick = () => {
+			// 关键优化：识别把画面降到短边 400px（原来直接用 1080p 全帧，
+			// jsQR 单帧要几百毫秒到一秒，主线程被完全占满 → 画面卡死）
+			const TARGET_SHORT_SIDE = 400;
+			// 约 4~5 次/秒即可，留出渲染时间
+			const INTERVAL = 220;
+
+			const step = () => {
 				if (!this.cameraActive) return;
-				if (video.readyState === video.HAVE_ENOUGH_DATA) {
-					canvas.width = video.videoWidth;
-					canvas.height = video.videoHeight;
-					this._ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-					const im = this._ctx.getImageData(0, 0, canvas.width, canvas.height);
-					const code = this._jsQR(im.data, im.width, im.height, { inversionAttempts: 'attemptBoth' });
-					if (code && code.data) { this.applyRaw(code.data); return; }
+				this._tickId = setTimeout(step, INTERVAL);
+				if (video.readyState < 2) return;
+				const vw = video.videoWidth;
+				const vh = video.videoHeight;
+				if (!vw || !vh) return;
+				const short = Math.min(vw, vh);
+				const ratio = short > TARGET_SHORT_SIDE ? short / TARGET_SHORT_SIDE : 1;
+				const cw = Math.max(1, Math.round(vw / ratio));
+				const ch = Math.max(1, Math.round(vh / ratio));
+				if (canvas.width !== cw || canvas.height !== ch) {
+					canvas.width = cw;
+					canvas.height = ch;
 				}
-				this._tickId = requestAnimationFrame(tick);
+				try {
+					this._ctx.drawImage(video, 0, 0, cw, ch);
+				} catch (e) { return; }
+				let im;
+				try {
+					im = this._ctx.getImageData(0, 0, cw, ch);
+				} catch (e) { return; }
+				let code = null;
+				try {
+					code = this._jsQR(im.data, im.width, im.height, { inversionAttempts: 'attemptBoth' });
+				} catch (e) { return; }
+				if (code && code.data) {
+					if (this._tickId) { clearTimeout(this._tickId); this._tickId = null; }
+					this.applyRaw(code.data);
+				}
 			};
-			this._tickId = requestAnimationFrame(tick);
+			step();
 			// #endif
 		},
 
 		stopCamera() {
 			// #ifdef H5
 			this.cameraActive = false;
-			if (this._tickId) { cancelAnimationFrame(this._tickId); this._tickId = null; }
+			if (this._tickId) {
+				clearTimeout(this._tickId);
+				cancelAnimationFrame(this._tickId);
+				this._tickId = null;
+			}
 			if (this._scanStream) {
 				try { this._scanStream.getTracks().forEach(t => t.stop()); } catch (e) { /* ignore */ }
 				this._scanStream = null;
@@ -622,9 +712,8 @@ export default {
 
 		/* ---------- 穿搭 ---------- */
 		onIconError(idx) {
-			if (this.result && this.result.outfit[idx]) {
-				this.$set(this.result.outfit[idx], 'iconFail', true);
-			}
+			const item = this.result && this.result.outfit && this.result.outfit[idx];
+			if (item) item.iconFail = true;
 		},
 		showOutfitDetail(item) {
 			this.selectedOutfit = item;
@@ -702,7 +791,7 @@ export default {
 	--glass-hl: rgba(255, 255, 255, 0.55);
 	--glass-hl-btm: rgba(255, 255, 255, 0.14);
 	--glass-rim: rgba(255, 255, 255, 0.06);
-	--blur: 36px;
+	--blur: 22px;
 	--line: rgba(255, 255, 255, 0.055);
 	--accent: #7FD6FF;
 	--accent-2: #B49BFF;
@@ -731,7 +820,7 @@ export default {
 	--glass-hl: rgba(255, 255, 255, 1);
 	--glass-hl-btm: rgba(255, 255, 255, 0.55);
 	--glass-rim: rgba(255, 255, 255, 0.65);
-	--blur: 30px;
+	--blur: 18px;
 	--line: rgba(11, 13, 18, 0.055);
 	--accent: #0A84FF;
 	--accent-2: #7B5CFF;
@@ -757,7 +846,8 @@ export default {
 	overflow: hidden;
 	transition: background-color 0.45s ease, color 0.45s ease;
 }
-.blob { position: fixed; border-radius: 50%; pointer-events: none; z-index: 0; filter: blur(70px); opacity: 0.9; }
+/* 光斑：radial-gradient 本身已是柔边，不再叠加 filter: blur()（全屏模糊层会拖慢滚动） */
+.blob { position: fixed; border-radius: 50%; pointer-events: none; z-index: 0; opacity: 0.9; will-change: auto; }
 .blob-1 { top: -240rpx; left: -180rpx; width: 680rpx; height: 680rpx; background-image: radial-gradient(circle at 50% 50%, var(--blob-a) 0%, rgba(0,0,0,0) 68%); }
 .blob-2 { top: 300rpx; right: -260rpx; width: 620rpx; height: 620rpx; background-image: radial-gradient(circle at 50% 50%, var(--blob-b) 0%, rgba(0,0,0,0) 70%); }
 .blob-3 { bottom: -180rpx; left: 40rpx; width: 560rpx; height: 560rpx; background-image: radial-gradient(circle at 50% 50%, var(--blob-c) 0%, rgba(0,0,0,0) 70%); }
