@@ -26,3 +26,9 @@ Thumbs.db
 
 # ---------- Vercel 本地关联信息 ----------
 .vercel
+
+# ---------- 统计后台本地数据（不入库） ----------
+server/data.db
+server/data.db-*
+*.db-wal
+*.db-shm

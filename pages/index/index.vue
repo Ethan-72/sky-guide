@@ -282,6 +282,16 @@
 				</view>
 			</view>
 
+			<!-- 身高测量入口：置于页面最底部，与上方主按钮拉开层级 -->
+			<view class="height-entry" hover-class="height-entry-active" :hover-stay-time="80" @click="goHeight">
+				<view class="height-entry-icon"><text class="height-entry-icon-txt">尺</text></view>
+				<view class="height-entry-info">
+					<text class="height-entry-title">身高测量</text>
+					<text class="height-entry-desc">扫码解析 · 当前 / 最高 / 最矮身高与穿搭</text>
+				</view>
+				<text class="height-entry-arrow">›</text>
+			</view>
+
 			<!-- 分享图离屏画布：定位移出屏幕（不能用 display:none，否则 H5 画不出内容） -->
 			<canvas
 				class="share-canvas"
@@ -803,6 +813,11 @@ export default {
 	methods: {
 		pad(n) {
 			return n < 10 ? '0' + n : '' + n;
+		},
+
+		/* 跳转身高测量页 */
+		goHeight() {
+			uni.navigateTo({ url: '/pages/height/index' });
 		},
 
 		/* ---------------- 液态玻璃滑块 ---------------- */
@@ -2642,6 +2657,78 @@ export default {
 	font-size: 30rpx;
 	line-height: 1;
 	color: var(--text);
+	transition: color 0.45s;
+}
+
+/* ---------- 身高测量入口（页面底部玻璃卡片） ---------- */
+.height-entry {
+	display: flex;
+	align-items: center;
+	gap: 20rpx;
+	margin-top: 28rpx;
+	padding: 22rpx 26rpx;
+	border-radius: 28rpx;
+	border: 1rpx solid var(--glass-bd);
+	background-color: var(--glass-bg);
+	-webkit-backdrop-filter: blur(20px) saturate(180%);
+	backdrop-filter: blur(20px) saturate(180%);
+	box-shadow: inset 0 1rpx 0 var(--glass-hl-btm), inset 0 0 0 1rpx var(--glass-rim), 0 6px 18px rgba(0, 0, 0, 0.10);
+	transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.height-entry-active {
+	transform: scale(0.985);
+	opacity: 0.88;
+}
+
+.height-entry-icon {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 76rpx;
+	height: 76rpx;
+	border-radius: 22rpx;
+	background-image: linear-gradient(160deg, var(--btn-a) 0%, var(--btn-b) 100%);
+	box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.45), 0 4px 12px rgba(10, 60, 140, 0.18);
+}
+
+.height-entry-icon-txt {
+	font-size: 32rpx;
+	font-weight: 700;
+	line-height: 1;
+	color: var(--btn-txt);
+}
+
+.height-entry-info {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 6rpx;
+	min-width: 0;
+}
+
+.height-entry-title {
+	font-size: 30rpx;
+	font-weight: 600;
+	letter-spacing: 1rpx;
+	color: var(--text);
+	transition: color 0.45s;
+}
+
+.height-entry-desc {
+	font-size: 21rpx;
+	line-height: 1.4;
+	color: var(--text-dim);
+	transition: color 0.45s;
+}
+
+.height-entry-arrow {
+	flex-shrink: 0;
+	font-size: 44rpx;
+	line-height: 1;
+	color: var(--text-faint);
+	padding: 0 4rpx;
 	transition: color 0.45s;
 }
 

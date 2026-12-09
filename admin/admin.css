@@ -1,0 +1,523 @@
+/**
+ * 管理后台样式 - 冰块 sky-guide · 身高统计后台
+ * 视觉与用户端 sky-guide 统一：深色底 + 液态玻璃 + 青紫主题
+ */
+:root {
+  --bg: #08090C;
+  --text: #F2F4F8;
+  --text-dim: rgba(242, 244, 248, 0.62);
+  --glass-bg: rgba(255, 255, 255, 0.075);
+  --glass-bd: rgba(255, 255, 255, 0.18);
+  --accent: #7FD6FF;
+  --accent-2: #A9A0FF;
+  --ok: #6EE7A8;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(120% 80% at 12% -10%, #171B2B 0%, rgba(8, 9, 12, 0) 55%),
+    radial-gradient(100% 70% at 92% 8%, #1A1630 0%, rgba(8, 9, 12, 0) 52%),
+    linear-gradient(180deg, #0A0B10 0%, #07080B 100%);
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+/* 液态玻璃卡片覆写（Quasar q-card） */
+.q-card {
+  background: var(--glass-bg) !important;
+  border: 1px solid var(--glass-bd);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  color: var(--text) !important;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+.q-toolbar, .q-header { background: rgba(10, 11, 16, 0.72) !important; color: var(--text) !important; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.q-tabs, .q-markup-table { background: transparent !important; color: var(--text) !important; }
+.q-markup-table th { color: var(--text-dim) !important; }
+.q-markup-table td, .q-markup-table th { border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important; }
+.q-tab--active { color: var(--accent) !important; }
+.q-field__native, .q-field__label, .q-field__control { color: var(--text) !important; }
+
+/* ============ 防止 Vue 模板闪烁 (FOUC) ============ */
+
+[v-cloak] { display: none !important; }
+
+#app:empty::before {
+  content: '';
+  display: block;
+  width: 40px;
+  height: 40px;
+  margin: 40vh auto;
+  border: 3px solid rgba(255,255,255,0.18);
+  border-top-color: #7FD6FF;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ============ 登录页面 ============ */
+
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(60% 50% at 15% 10%, rgba(96, 128, 255, 0.35) 0%, rgba(8, 9, 12, 0) 70%),
+    radial-gradient(50% 45% at 85% 85%, rgba(156, 92, 232, 0.30) 0%, rgba(8, 9, 12, 0) 70%),
+    linear-gradient(160deg, #0d1024 0%, #08090C 60%, #141026 100%);
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 装饰性背景圆 */
+.login-page::before {
+  content: '';
+  position: absolute;
+  top: -120px;
+  right: -120px;
+  width: 360px;
+  height: 360px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+}
+.login-page::after {
+  content: '';
+  position: absolute;
+  bottom: -80px;
+  left: -80px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  border-radius: 20px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.3);
+  position: relative;
+  z-index: 1;
+  animation: cardFadeIn 0.5s ease;
+}
+
+@keyframes cardFadeIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ============ 管理面板 ============ */
+
+.admin-page {
+  min-height: calc(100vh - 50px);
+  padding: 16px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+/* ============ 统计卡片 ============ */
+
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.stat-card {
+  border-radius: 14px;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  cursor: default;
+}
+
+.stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+}
+
+.stat-card .q-card-section {
+  padding: 18px 12px;
+}
+
+.stat-value {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.2;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 13px;
+  color: rgba(242,244,248,0.62);
+  margin-top: 4px;
+  letter-spacing: 0.5px;
+}
+
+/* ============ 通用卡片 ============ */
+
+.admin-card {
+  border-radius: 14px;
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.admin-card .q-card-section {
+  padding: 16px;
+}
+
+.admin-card .text-h6 {
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ============ 访问趋势图表 ============ */
+
+.trend-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 220px;
+  padding: 10px 4px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.trend-bar-item {
+  flex: 1;
+  min-width: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  gap: 6px;
+}
+
+.trend-bar-col {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.trend-bar {
+  width: 70%;
+  max-width: 32px;
+  min-height: 4px;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(180deg, #7FD6FF 0%, #A9A0FF 100%);
+  transition: height 0.4s ease;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.trend-bar:hover {
+  background: linear-gradient(180deg, #7FD6FF 0%, #7FD6FF 100%);
+}
+
+.trend-bar-val {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.trend-bar-date {
+  font-size: 11px;
+  color: rgba(242,244,248,0.62);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ 地理分布 ============ */
+
+.geo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.geo-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.geo-name {
+  font-size: 13px;
+  color: rgba(242,244,248,0.85);
+  font-weight: 500;
+  min-width: 100px;
+  flex-shrink: 0;
+}
+
+.geo-bar-wrap {
+  flex: 1;
+  height: 22px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 11px;
+  overflow: hidden;
+}
+
+.geo-bar {
+  height: 100%;
+  border-radius: 11px;
+  background: linear-gradient(90deg, #6EE7A8 0%, #6EE7A8 100%);
+  transition: width 0.5s ease;
+  min-width: 6px;
+}
+
+.geo-count {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(242,244,248,0.72);
+  min-width: 36px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ 数据表格 ============ */
+
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 12px;
+  flex-wrap: wrap;
+}
+
+.data-table {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.data-table thead th {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(242,244,248,0.62);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  padding: 8px 10px;
+  background: #0d0f16;
+}
+
+.data-table tbody td {
+  font-size: 13px;
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  vertical-align: middle;
+}
+
+.data-table tbody tr:hover {
+  background: #0A0B10;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.td-ip {
+  font-family: 'Roboto Mono', 'Courier New', monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: #1A1630;
+  white-space: nowrap;
+}
+
+.td-path {
+  font-size: 12px;
+  color: rgba(242,244,248,0.72);
+  white-space: nowrap;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.td-isp {
+  font-size: 11px;
+  color: rgba(242,244,248,0.62);
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.td-time {
+  font-size: 12px;
+  color: rgba(242,244,248,0.62);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.td-num {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ============ 分页 ============ */
+
+.pagination-row {
+  display: flex;
+  justify-content: center;
+  padding: 14px 0 4px;
+}
+
+/* ============ 标签页 ============ */
+
+.q-tab__label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.q-tab-panel {
+  padding: 12px 8px;
+}
+
+/* ============ 滚动条美化 ============ */
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(242,244,248,0.55);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(242,244,248,0.45);
+}
+
+/* ============ 响应式 - 平板 ============ */
+
+@media (max-width: 768px) {
+  .stats-row {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .stat-value {
+    font-size: 26px;
+  }
+
+  .trend-chart {
+    height: 180px;
+  }
+
+  .geo-name {
+    min-width: 80px;
+    font-size: 12px;
+  }
+
+  .td-isp {
+    max-width: 100px;
+  }
+}
+
+/* ============ 响应式 - 手机 ============ */
+
+@media (max-width: 600px) {
+  .admin-page {
+    padding: 10px;
+  }
+
+  .stats-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .stat-card .q-card-section {
+    padding: 12px 6px;
+  }
+
+  .stat-value {
+    font-size: 22px;
+  }
+
+  .stat-label {
+    font-size: 11px;
+  }
+
+  .admin-card .q-card-section {
+    padding: 12px 10px;
+  }
+
+  .admin-card .text-h6 {
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+
+  .trend-chart {
+    height: 160px;
+    gap: 3px;
+  }
+
+  .trend-bar-item {
+    min-width: 28px;
+  }
+
+  .trend-bar-val {
+    font-size: 9px;
+  }
+
+  .trend-bar-date {
+    font-size: 9px;
+  }
+
+  .geo-name {
+    min-width: 70px;
+    font-size: 11px;
+  }
+
+  .geo-bar-wrap {
+    height: 18px;
+  }
+
+  .geo-count {
+    font-size: 12px;
+    min-width: 28px;
+  }
+
+  .table-toolbar {
+    gap: 4px;
+  }
+
+  .data-table thead th {
+    font-size: 11px;
+    padding: 6px 6px;
+  }
+
+  .data-table tbody td {
+    font-size: 12px;
+    padding: 6px;
+  }
+
+  .td-path {
+    max-width: 80px;
+  }
+
+  .td-isp {
+    max-width: 80px;
+  }
+}

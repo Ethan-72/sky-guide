@@ -13,6 +13,15 @@
 					"bounce": "vertical"
 				}
 			}
+		},
+		{
+			"path": "pages/height/index",
+			"style": {
+				"navigationStyle": "custom",
+				"backgroundColor": "#07090E",
+				"backgroundColorTop": "#07090E",
+				"backgroundColorBottom": "#07090E"
+			}
 		}
 	],
 	"globalStyle": {

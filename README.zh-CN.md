@@ -136,6 +136,46 @@ Vercel 环境应使用 `npm run build:h5`，而非 `build:h5:pages`。
 
 
 
+## 身高测量（新增）
+
+参考 `naxida521/sky-height` 移植的完整身高测量功能，视觉沿用本项目「液态玻璃 + 日夜主题」。入口在首页顶栏的「尺」按钮，或访问 `/pages/height/index`。
+
+### 功能
+
+- **扫码测量**：H5 用摄像头实时识别（jsQR，支持前后镜头切换），小程序 / App 用 `uni.scanCode`
+- **相册识别**：上传二维码截图，多尺度 + 多预处理识别
+- **手动输入**：直接粘贴二维码链接或 `o=` 数据
+- **本地解析**：Base64url → LZ77 → UTF-8 → JSON，全程本地完成，数据不上传
+- **身高计算**：当前 / 最高 / 最矮 + 体型比例，含身高标签与可视化条
+- **穿搭展示**：10 个槽位图标 + 中文名 + 染色颜色，点击查看详情
+- **历史记录**：本地持久化、统计概览、单条删除 / 清空
+- **复制 / 分享**：结果一键复制或系统分享
+
+核心逻辑在 `utils/height-measure.js`，穿搭数据库在 `utils/sky-items.js` / `sky-names-cn.js` / `sky-dyes.js`，物品图标走 CDN（`ICON_BASE`），无需本地存放 1300+ 图片。
+
+> 原 `patch.js` 里旧的「身高扫码」模块已删除，功能由新页面完整替代，避免两套并存。
+
+### 统计后台（可选）
+
+`server/` 是独立的 Node + Express + SQLite 统计服务，`admin/` 是配套管理后台（已改为本项目主题）。**后台需要 Node.js 22.5+**，使用 Node 内置 `node:sqlite`，无需编译原生模块；主项目 H5 构建仍可 Node 18+。测量功能无需后端即可使用。
+
+启用方式：
+
+```bash
+cd server
+npm install --ignore-scripts
+cp .env.example .env      # 修改 JWT_SECRET / 管理员账号密码
+npm start                 # http://127.0.0.1:3001/admin
+```
+
+- 管理端：`http://127.0.0.1:3001/admin`，账号密码以 `.env` 中的 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 为准（首次启动自动创建）。
+- 数据保存在 `server/data.db`，默认保留 30 天，超期自动清理。
+- 默认只监听本机 `127.0.0.1`；部署到服务器时在 `.env` 设置 `HOST=0.0.0.0`。
+- 本地 H5 预览（`localhost` / `127.0.0.1`）会自动把数据上报到 `http://127.0.0.1:3001`，打开身高页或完成一次测量即可在后台看到记录。
+- 线上环境默认关闭统计；部署后把 `utils/height-measure.js` 中 `resolveStatsApiBase()` 的返回地址改成你的后端地址，例如 `https://api.example.com`。
+
+接口：`/api/track`（访问）、`/api/track/scan`（扫码）、`/api/admin/*`（JWT 鉴权的统计 / 记录 / 导出）。
+
 ## 补充说明
 
 
