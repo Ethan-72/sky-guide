@@ -1,0 +1,19 @@
+# 依赖与构建产物
+node_modules
+**/node_modules
+dist
+unpackage
+
+# 本地配置与数据库，绝不能进镜像
+.env
+**/.env
+**/*.db
+**/*.db-wal
+**/*.db-shm
+
+# 版本库与其他临时内容
+.git
+.github
+_sky-guide-origin
+*.log
+*.zip

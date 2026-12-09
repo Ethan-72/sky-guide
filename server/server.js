@@ -33,8 +33,9 @@ const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const path = require('path');
 
-// 前端静态文件根目录（server 的上级目录）
-const STATIC_ROOT = path.join(__dirname, '..');
+// 静态文件根目录：默认取 server 的上级目录（本地运行）；
+// 容器部署时用 STATIC_ROOT 指向打包后的目录
+const STATIC_ROOT = process.env.STATIC_ROOT || path.join(__dirname, '..');
 
 const { db, run, get, all, initDB } = require('./db');
 const { generateToken, authMiddleware } = require('./auth');
