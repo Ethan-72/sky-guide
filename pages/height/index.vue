@@ -8,7 +8,7 @@
 		<view class="content">
 			<!-- 顶栏 -->
 			<view class="topbar">
-				<view class="back" @click="goBack"><text class="back-icon">‹</text></view>
+				<view class="back" hover-class="back-hover" @click.stop="goBack"><text class="back-icon">‹</text></view>
 				<view class="brand">
 					<view class="brand-dot"></view>
 					<text class="brand-text">身高测量</text>
@@ -334,7 +334,57 @@ export default {
 			try { uni.setStorageSync(DARK_MODE_KEY, this.theme); } catch (e) { /* ignore */ }
 		},
 		goBack() {
-			uni.navigateBack({ delta: 1, fail: () => uni.reLaunch({ url: '/pages/index/index' }) });
+			// #ifdef H5
+			// H5 下直接链接进来时没有上一页，uni.navigateBack 会静默失败（按钮看起来是坏的），
+			// 所以这里不再依赖页面栈返回值：能取到栈且栈深>1 就用浏览器后退，否则直接回首页
+			let depth = 0;
+			try {
+				const st = (typeof getCurrentPages === 'function') ? getCurrentPages() : null;
+				depth = st && st.length ? st.length : 0;
+			} catch (e) { depth = 0; }
+			if (depth > 1) {
+				try { window.history.back(); } catch (e) { /* ignore */ }
+				setTimeout(() => {
+					let hash = '';
+					try { hash = String(window.location.hash || ''); } catch (e) { hash = ''; }
+					if (hash.indexOf('/pages/height/index') !== -1) this.forceHome();
+				}, 360);
+				return;
+			}
+			this.forceHome();
+			return;
+			// #endif
+			// #ifndef H5
+			uni.navigateBack({ delta: 1, fail: () => this.goHome() });
+			// #endif
+		},
+		forceHome() {
+			const land = () => {
+				// #ifdef H5
+				try {
+					if (String(window.location.hash || '').indexOf('/pages/index/index') === -1) {
+						window.location.replace(window.location.pathname + window.location.search + '#/pages/index/index');
+					}
+				} catch (e) { /* ignore */ }
+				// #endif
+			};
+			try {
+				uni.reLaunch({ url: '/pages/index/index', success: land, fail: land });
+			} catch (e) { land(); }
+			// #ifdef H5
+			// uni.reLaunch 万一既不成功也不回调（H5 偶发），这里强制兜底一次
+			setTimeout(land, 320);
+			// #endif
+		},
+		goHome() {
+			uni.reLaunch({
+				url: '/pages/index/index',
+				fail: () => {
+					// #ifdef H5
+					try { window.location.href = window.location.pathname; } catch (e) { /* ignore */ }
+					// #endif
+				}
+			});
 		},
 
 		/* ---------- 状态 ---------- */
@@ -865,8 +915,9 @@ export default {
 }
 
 /* 顶栏 */
-.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28rpx; }
-.back { width: 64rpx; height: 64rpx; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--seg-bg); }
+.topbar { position: relative; z-index: 20; display: flex; align-items: center; justify-content: space-between; margin-bottom: 28rpx; }
+.back { position: relative; z-index: 21; width: 72rpx; height: 72rpx; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--seg-bg); cursor: pointer; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform 0.15s ease, background-color 0.15s ease; }
+.back:active, .back-hover { transform: scale(0.92); background: var(--glass-bd); }
 .back-icon { font-size: 48rpx; line-height: 1; color: var(--text); margin-top: -8rpx; }
 .brand { display: flex; align-items: center; gap: 12rpx; }
 .brand-dot { width: 14rpx; height: 14rpx; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 0 16rpx var(--accent); }
@@ -895,13 +946,13 @@ export default {
 
 /* 操作卡片 */
 .action-grid { display: flex; gap: 16rpx; margin-bottom: 28rpx; }
-.action-card { flex: 1; padding: 28rpx 12rpx; display: flex; flex-direction: column; align-items: center; gap: 8rpx; }
+.action-card { flex: 1; min-width: 0; padding: 28rpx 12rpx; display: flex; flex-direction: column; align-items: center; gap: 8rpx; }
 .action-icon { width: 72rpx; height: 72rpx; border-radius: 22rpx; display: flex; align-items: center; justify-content: center; font-size: 40rpx; margin-bottom: 6rpx; }
 .action-icon-scan { background: linear-gradient(135deg, rgba(127,214,255,0.25), rgba(169,160,255,0.25)); color: var(--accent); }
 .action-icon-img { background: linear-gradient(135deg, rgba(169,160,255,0.25), rgba(255,179,209,0.25)); color: var(--accent-2); }
 .action-icon-edit { background: linear-gradient(135deg, rgba(110,231,168,0.22), rgba(127,214,255,0.22)); color: var(--ok); }
-.action-name { font-size: 26rpx; font-weight: 700; }
-.action-desc { font-size: 20rpx; color: var(--text-faint); }
+.action-name { font-size: 26rpx; font-weight: 700; white-space: nowrap; }
+.action-desc { font-size: 20rpx; color: var(--text-faint); max-width: 100%; text-align: center; line-height: 1.35; }
 
 /* 摄像头 */
 .camera { margin-bottom: 24rpx; overflow: hidden; }
