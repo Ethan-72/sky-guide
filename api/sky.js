@@ -7,8 +7,12 @@
  *    避免首屏并发把接口打到 429
  */
 
-/* 有代理时走 /api，纯静态托管构建时注入绝对地址 */
-export const API_BASE = (import.meta.env && import.meta.env.VITE_API_BASE) || '/api';
+/* 有代理时走 /api，纯静态托管（生产构建）自动用绝对地址。
+   注意：prod 下即使漏传 VITE_API_BASE 也必须走绝对地址，
+   否则 GitHub Pages 上 /api/... 会全部 404（历史事故，切勿改回）。 */
+const _ENV = (typeof import.meta !== 'undefined' && import.meta.env) || {};
+const _PROD = !!(_ENV.PROD || (typeof process !== 'undefined' && process.env && process.env.NODE_ENV === 'production'));
+export const API_BASE = String(_ENV.VITE_API_BASE || (_PROD ? 'https://api.t1qq.com/api' : '') || '/api');
 
 /** 静态资源基路径：Pages 子目录部署为 /sky-guide/，本地为 / */
 export const STATIC_BASE = String((import.meta.env && import.meta.env.BASE_URL) || '/').replace(/\/$/, '');
@@ -144,6 +148,35 @@ export function pickImageUrl(body) {
    业务接口
    ========================================================== */
 
+/** 本地日期 → YYYY-MM-DD（倾慕 MR_API 的 date 格式） */
+function todayISO() {
+	const t = new Date();
+	return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2);
+}
+
+/**
+ * 备用任务源：倾慕 gy_mr_rw（CORS 全开），按今天日期取任务。
+ * 主接口 t1qq 挂掉/超时时兜底，避免整页「暂无数据」。
+ * → { ok, tasks }
+ */
+async function fetchTasksFallback() {
+	const r = await enqueue(() => request({ url: MR_API, method: 'GET', timeout: 12000 }));
+	if (!r.ok) return { ok: false };
+	const body = safeJson(r.res.data);
+	const list = body && body.data && body.data.task_list;
+	if (!Array.isArray(list) || !list.length) return { ok: false };
+
+	const today = todayISO();
+	const tasks = list
+		.filter(item => item && item.date === today && item.quest_cn)
+		.map((item, i) => ({
+			id: i + 1,
+			text: cleanTaskText(item.quest_cn),
+			from: ''
+		}));
+	return tasks.length ? { ok: true, tasks } : { ok: false };
+}
+
 /**
  * 今日任务文字
  * → { ok, tasks, reason }
@@ -157,24 +190,26 @@ export async function fetchTasks() {
 			timeout: 10000
 		})
 	);
-	if (!r.ok) return { ok: false, reason: '网络异常' };
-
-	const body = safeJson(r.res.data);
-	const rw = body && body.rw;
-	if (!Array.isArray(rw) || !rw.length) {
-		return { ok: false, reason: apiErrMsg(body) };
+	if (r.ok) {
+		const body = safeJson(r.res.data);
+		const rw = body && body.rw;
+		if (Array.isArray(rw) && rw.length) {
+			// ① 抹掉 #r 等格式控制符 ② 第 5 项「今日季节蜡烛所在地图」改到标题下方单独展示
+			const tasks = rw
+				.map((item, i) => ({
+					id: i + 1,
+					text: cleanTaskText(item.text),
+					from: item.type || '每日任务'
+				}))
+				.filter(t => !/季节蜡烛|季蜡/.test(t.text));
+			return { ok: true, tasks };
+		}
 	}
 
-	// ① 抹掉 #r 等格式控制符 ② 第 5 项「今日季节蜡烛所在地图」改到标题下方单独展示
-	const tasks = rw
-		.map((item, i) => ({
-			id: i + 1,
-			text: cleanTaskText(item.text),
-			from: item.type || '每日任务'
-		}))
-		.filter(t => !/季节蜡烛|季蜡/.test(t.text));
-
-	return { ok: true, tasks };
+	// 主接口不可用（404/502/超时/格式异常）→ 倾慕接口兜底
+	const fb = await fetchTasksFallback();
+	if (fb.ok) return fb;
+	return { ok: false, reason: r.ok ? apiErrMsg(safeJson(r.res.data)) : '网络异常' };
 }
 
 /**
