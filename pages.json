@@ -32,6 +32,16 @@
 				"backgroundColorTop": "#07090E",
 				"backgroundColorBottom": "#07090E"
 			}
+		},
+		{
+			"path": "pages/rank/index",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "全服排行榜",
+				"backgroundColor": "#07090E",
+				"backgroundColorTop": "#07090E",
+				"backgroundColorBottom": "#07090E"
+			}
 		}
 	],
 	"globalStyle": {
