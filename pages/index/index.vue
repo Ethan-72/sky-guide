@@ -244,8 +244,8 @@
 							</view>
 						</view>
 
-						<!-- 日程家具：日历图不含文字，完整日程另起一块展示 -->
-						<view class="schedule-box" v-if="activeGuide.key === 'rl' && activeGuide.text">
+						<!-- 日程家具 / 复刻先祖：图片不含文字，完整文字另起一块展示 -->
+						<view class="schedule-box" v-if="(activeGuide.key === 'rl' || activeGuide.key === 'fk') && activeGuide.text">
 							<text class="schedule-txt">{{ activeGuide.text }}</text>
 						</view>
 
@@ -455,6 +455,7 @@ import {
 	fetchGuideJson as apiFetchGuideJson,
 	fetchGuideTexts as apiFetchGuideTexts,
 	fetchSchedule as apiFetchSchedule,
+	fetchFuxian as apiFetchFuxian,
 	pickFurnitureLine
 } from '../../api/sky.js';
 import { getShotRects, getHsDrop, FALLBACK_POSTER_W, FALLBACK_POSTER_H } from '../../utils/guide-config.js';
@@ -2149,9 +2150,14 @@ export default {
 			g.loaded = false;
 			g.status = 'loading';
 
-			// 日程家具走静态快照，不在 GUIDE_API 里
+			// 日程家具 / 复刻先祖都走静态快照，不在 GUIDE_API 里
+			// （t1qq 的 scfk 接口数据滞后，当天有复刻时仍返回「已结束」占位图）
 			if (g.key === 'rl') {
 				this.fetchSchedule(i);
+				return;
+			}
+			if (g.key === 'fk') {
+				this.fetchFuxian(i);
 				return;
 			}
 
@@ -2165,22 +2171,6 @@ export default {
 
 			const url = withKey(cfg.img);
 			g.url = url;
-
-			// 复刻先祖：休赛期返回「已结束」白底占位图，先判定再决定要不要展示
-			if (g.key === 'fk') {
-				g.gating = true;
-				this.detectEndedPoster(url).then(ended => {
-					g.gating = false;
-					if (ended) {
-						g.status = 'closed';
-						g.url = '';
-						g.desc = '本期已结束';
-					} else {
-						g.status = 'ok';
-					}
-				});
-				return;
-			}
 			g.status = 'ok';
 		},
 
@@ -2203,6 +2193,35 @@ export default {
 				.catch(() => {
 					g.status = 'error';
 					g.err = '日程加载失败';
+				});
+		},
+
+		/* 复刻先祖：读当天的倾慕快照（scfk 接口滞后，不用它） */
+		fetchFuxian(i) {
+			const g = this.guides[i];
+			if (!g) return Promise.resolve();
+			return apiFetchFuxian()
+				.then(r => {
+					if (!r || !r.ok) {
+						g.status = 'error';
+						g.err = (r && r.reason) || '复刻数据加载失败';
+						return;
+					}
+					if (r.ended) {
+						g.status = 'closed';
+						g.url = '';
+						g.text = '';
+						g.desc = '本期已结束';
+						return;
+					}
+					g.text = r.text || '';
+					g.url = r.image || '';
+					g.desc = '今日有复刻 · 点击查看';
+					g.status = 'ok';
+				})
+				.catch(() => {
+					g.status = 'error';
+					g.err = '复刻数据加载失败';
 				});
 		},
 
@@ -2239,7 +2258,6 @@ export default {
 			const g = this.guides[i];
 			if (!g) return;
 			g.loaded = true;
-			if (g.gating) return; // 占位图判定还没回来，等判定结果再定状态
 			g.status = 'ok';
 			g.err = '';
 		},
@@ -2261,45 +2279,6 @@ export default {
 			this.openImageViewer(g.url, '冰块-' + g.name + '.png');
 		},
 
-		// 判定休赛期占位图：采样 24×24，过亮且无彩色即视为已结束；取不到像素时当正常图
-		detectEndedPoster(url) {
-			return new Promise(resolve => {
-				if (typeof document === 'undefined' || typeof Image === 'undefined') {
-					resolve(false);
-					return;
-				}
-				const img = new Image();
-				img.crossOrigin = 'anonymous';
-				img.onload = () => {
-					try {
-						const size = 24;
-						const cv = document.createElement('canvas');
-						cv.width = size;
-						cv.height = size;
-						const ctx = cv.getContext('2d');
-						ctx.drawImage(img, 0, 0, size, size);
-						const d = ctx.getImageData(0, 0, size, size).data;
-						let lum = 0;
-						let sat = 0;
-						let n = 0;
-						for (let p = 0; p < d.length; p += 4) {
-							const r = d[p];
-							const gg = d[p + 1];
-							const b = d[p + 2];
-							lum += 0.299 * r + 0.587 * gg + 0.114 * b;
-							sat += Math.max(r, gg, b) - Math.min(r, gg, b);
-							n++;
-						}
-						resolve(lum / n > 205 && sat / n < 12);
-					} catch (e) {
-						resolve(false);
-					}
-				};
-				img.onerror = () => resolve(false);
-				img.src = url;
-			});
-		},
-
 		/* 副标题预取：文字接口只有几百字节，先拿到卡片上就能直接显示「雨林1」「烟花魔法」 */
 		prefetchGuideTexts() {
 			return apiFetchGuideTexts()
@@ -2317,16 +2296,19 @@ export default {
 			if (g && g.status !== 'closed') g.desc = desc;
 		},
 
-		// 提前判定复刻先祖是否休赛期，是则卡片标「本期已结束」并禁用点击
+		// 提前判定复刻先祖：读当天快照，有复刻则预填「今日有复刻」，否则标「本期已结束」
 		precheckEndedGuide() {
 			const g = this.guides.find(x => x.key === 'fk');
-			if (!g) return;
-			const url = withKey(GUIDE_API.fk.img);
-			this.detectEndedPoster(url).then(ended => {
-				if (!ended || g.status === 'ok') return;
-				g.status = 'closed';
-				g.desc = '本期已结束';
-			});
+			if (!g || g.status === 'ok') return;
+			apiFetchFuxian().then(r => {
+				if (!r || !r.ok || g.status === 'ok') return;
+				if (r.ended) {
+					g.status = 'closed';
+					g.desc = '本期已结束';
+				} else {
+					g.desc = '今日有复刻 · 点击查看';
+				}
+			}).catch(() => {});
 		},
 
 		/* 接口偶尔返回 text/json，统一解析一次 */

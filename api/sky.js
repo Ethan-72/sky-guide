@@ -323,3 +323,48 @@ export function pickFurnitureLine(text) {
 	const lines = String(text || '').split(/\r?\n/);
 	return lines.find(line => line.indexOf('本周家具') > -1) || '';
 }
+
+/** 本地日期 → YYYYMMDD，与快照 date 字段同一格式 */
+function todayKey() {
+	const t = new Date();
+	return '' + t.getFullYear() + ('0' + (t.getMonth() + 1)).slice(-2) + ('0' + t.getDate()).slice(-2);
+}
+
+/**
+ * 复刻先祖：t1qq /sky/sc/scfk 的数据严重滞后
+ * （游戏里当天有复刻时，它仍在返回「先祖复刻时间已过」的占位图），
+ * 只有当天的倾慕 text_detail.fx 是准的，由 GitHub Actions 抓成静态快照。
+ *
+ * 快照来源优先级：
+ *   1) 线上 GitHub Pages 绝对地址（每天更新，且带 CORS: *，Android WebView 亦可读）
+ *   2) 本地打包的相对路径（离线兜底，可能是构建当天的旧数据）
+ * 只有 date === 今天且 available 才认，避免过期快照顶着「今日有复刻」。
+ *
+ * → { ok, ended, image, text, date }
+ *   ended=true 表示确认今天没有复刻（快照过期/明确无数据），卡片应标「本期已结束」
+ */
+export async function fetchFuxian() {
+	const candidates = [
+		'https://ethan-72.github.io/sky-guide/static/data/fuxian.json',
+		STATIC_BASE + '/static/data/fuxian.json'
+	];
+	let body = null;
+	for (const url of candidates) {
+		const r = await enqueue(() => request({ url, method: 'GET', timeout: 10000 }));
+		if (!r.ok) continue;
+		const b = safeJson(r.res.data);
+		if (b) { body = b; break; }
+	}
+	if (!body) return { ok: false, reason: '网络异常' };
+
+	const date = String(body.date || '');
+	const image = String(body.image || '');
+	const text = String(body.text || '').trim();
+
+	// 快照不是今天：数据过期，不能据此说「今日有复刻」
+	if (date !== todayKey()) return { ok: true, ended: true, date };
+	// 今天但明确无复刻
+	if (!body.available || !image || !text) return { ok: true, ended: true, date };
+
+	return { ok: true, ended: false, image, text, date };
+}
