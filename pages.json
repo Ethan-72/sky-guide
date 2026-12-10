@@ -22,6 +22,16 @@
 				"backgroundColorTop": "#07090E",
 				"backgroundColorBottom": "#07090E"
 			}
+		},
+		{
+			"path": "pages/guestbook/index",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "留言板",
+				"backgroundColor": "#07090E",
+				"backgroundColorTop": "#07090E",
+				"backgroundColorBottom": "#07090E"
+			}
 		}
 	],
 	"globalStyle": {
