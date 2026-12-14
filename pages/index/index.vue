@@ -46,11 +46,6 @@
 						<view class="seg-item"><text class="seg-txt" :class="{ 'seg-txt-on': theme === 'dark' }" :style="segTxtStyle(1)">夜</text></view>
 					</view>
 
-					<!-- 全服排行榜入口 -->
-					<view class="settings-btn" @click="goRank">
-						<text class="settings-icon">&#9733;</text>
-					</view>
-
 					<!-- 留言板入口 -->
 					<view class="settings-btn" @click="goGuestbook">
 						<text class="settings-icon">&#9993;</text>
@@ -869,11 +864,6 @@ export default {
 		/* 跳转留言板页 */
 		goGuestbook() {
 			uni.navigateTo({ url: '/pages/guestbook/index' });
-		},
-
-		/* 跳转全服排行榜页 */
-		goRank() {
-			uni.navigateTo({ url: '/pages/rank/index' });
 		},
 
 		/* 分享网站 */

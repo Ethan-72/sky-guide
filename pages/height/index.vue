@@ -23,9 +23,6 @@
 						<text class="history-icon">◷</text>
 						<text class="history-badge" v-if="history.length">{{ history.length }}</text>
 					</view>
-					<view class="history-btn" @click="goRank">
-						<text class="history-icon">&#9733;</text>
-					</view>
 					<view class="share-btn" @click="onShareSite">
 						<text class="share-icon">&#8599;</text>
 					</view>
@@ -347,9 +344,6 @@ export default {
 		},
 		onShareSite() {
 			shareSite();
-		},
-		goRank() {
-			uni.navigateTo({ url: '/pages/rank/index' });
 		},
 		goBack() {
 			// #ifdef H5
