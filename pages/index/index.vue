@@ -441,6 +441,7 @@ import PlayDrawer from '../../components/play-drawer/play-drawer.vue';
 import { shareSite } from '../../utils/share-site.js';
 import {
 	withKey,
+	hasApiKey,
 	safeJson,
 	GUIDE_API,
 	fetchTasks as apiFetchTasks,
@@ -735,13 +736,30 @@ export default {
 
 		const cachedMode = uni.getStorageSync(MODE_KEY);
 		const cached = uni.getStorageSync(CACHE_KEY);
-		if (cachedMode === 'manual' && (cached === 'dark' || cached === 'light')) {
+		// 原生壳（Android WebView）已定下日夜就听原生的，否则会出现
+		// 「原生浅色 + H5 按时间自动切深色」的半黑页面
+		const nativeTheme = this.readNativeTheme();
+		if (nativeTheme) {
+			this.themeMode = 'native';
+			this.theme = nativeTheme;
+		} else if (cachedMode === 'manual' && (cached === 'dark' || cached === 'light')) {
 			this.themeMode = 'manual';
 			this.theme = cached;
 		} else {
 			this.themeMode = 'auto';
 			this.theme = this.autoTheme();
 		}
+
+		// #ifdef H5
+		// 原生壳切日夜时 WebThemeBridge 会派发 sky-theme-change，监听只挂一次
+		if (typeof window !== 'undefined' && !window.__SKY_THEME_BOUND__) {
+			window.__SKY_THEME_BOUND__ = true;
+			window.addEventListener('sky-theme-change', e => {
+				const d = e && e.detail ? e.detail.dark : null;
+				if (typeof d === 'boolean') this.applyNativeTheme(d);
+			});
+		}
+		// #endif
 		this.refreshPhase();
 		this.applyThemeBackground();
 		this.loadWalls();
@@ -792,7 +810,11 @@ export default {
 	onShow() {
 		this.tickClock(true);
 
-		if (this.themeMode === 'auto') {
+		if (this.themeMode === 'native') {
+			// 原生主题随时会变（跟随系统 / 用户在壳里切换），回前台校准一次
+			const nt = this.readNativeTheme();
+			if (nt) this.applyNativeTheme(nt === 'dark');
+		} else if (this.themeMode === 'auto') {
 			const t = this.autoTheme();
 			if (t !== this.theme) {
 				this.crossfadeBg(t, this.phase);
@@ -1267,6 +1289,30 @@ export default {
 			this.applyThemeBackground();
 		},
 
+		/* 读取原生壳注入的日夜模式：window.__SKY_NATIVE_THEME__ > html[data-theme] */
+		readNativeTheme() {
+			// #ifdef H5
+			try {
+				const t = (typeof window !== 'undefined' && window.__SKY_NATIVE_THEME__) || '';
+				if (t === 'dark' || t === 'light') return t;
+				const d = document && document.documentElement ? document.documentElement.getAttribute('data-theme') : '';
+				if (d === 'dark' || d === 'light') return d;
+			} catch (e) { /* 非浏览器环境或桥未就绪 */ }
+			// #endif
+			return '';
+		},
+
+		/* 跟随原生主题：不改用户的手动缓存，避免下次打开又跳回旧颜色 */
+		applyNativeTheme(dark) {
+			const t = dark ? 'dark' : 'light';
+			this.themeMode = 'native';
+			if (t === this.theme) return;
+			this.crossfadeBg(t, this.phase);
+			this.theme = t;
+			this.slideTo('seg', t === 'dark' ? 1 : 0);
+			this.applyThemeBackground();
+		},
+
 		/* 按当前时间判定：6:00-17:59 白色，18:00-5:59 黑色 */
 		autoTheme() {
 			const hour = new Date().getHours();
@@ -1305,7 +1351,8 @@ export default {
 		/* 让页面根背景（下拉回弹 / 安全区露底处）跟随当前主题 */
 		applyThemeBackground() {
 			const dark = this.theme === 'dark';
-			const bg = dark ? '#07090E' : '#EEF1F7';
+			// 与原生壳 WebThemeBridge 用的底色保持一致，避免页面边缘出现色差
+			const bg = dark ? '#0f1115' : '#EEF1F7';
 			// #ifdef H5
 			if (typeof document !== 'undefined') {
 				document.body.style.backgroundColor = bg;
@@ -1531,7 +1578,11 @@ export default {
 		fetchJinLa() {
 			return apiFetchJinLa()
 				.then(r => {
-					if (r && r.ok) this.jlToday = r.text;
+					if (r && r.ok) {
+						this.jlToday = r.text;
+					} else if (r && r.missingKey) {
+						this.jlToday = '缺少接口密钥';
+					}
 				})
 				.catch(() => {});
 		},
@@ -2153,6 +2204,15 @@ export default {
 
 			const cfg = GUIDE_API[g.key];
 			if (!cfg) return;
+
+			// 密钥缺失（Android 原生桥没注入、网页版没配 .env）时直接给出可读原因，
+			// 不再发 ?key= 的空参请求，避免只看到一个「图裂」
+			if (!hasApiKey()) {
+				g.status = 'error';
+				g.url = '';
+				g.err = '缺少接口密钥';
+				return;
+			}
 
 			if (cfg.json) {
 				this.fetchGuideJson(i, cfg.json);
