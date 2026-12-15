@@ -41,14 +41,61 @@ function readRuntimeKey() {
 const RUNTIME_KEY = readRuntimeKey();
 
 /** 第三方接口密钥：运行时注入优先，其次构建期注入，源码与仓库中不出现明文 */
-const API_KEY = String(RUNTIME_KEY || (_ENV && _ENV.VITE_API_KEY) || '').trim();
+let API_KEY = String(RUNTIME_KEY || (_ENV && _ENV.VITE_API_KEY) || '').trim();
 
-/** 密钥来源：native / env / none，端上排查季蜡图加载失败时直接看这个值 */
-export const API_KEY_SOURCE = RUNTIME_KEY ? 'native' : (API_KEY ? 'env' : 'none');
+/** 密钥来源：native / env / remote / none，端上排查季蜡图加载失败时直接看这个值 */
+export let API_KEY_SOURCE = RUNTIME_KEY ? 'native' : (API_KEY ? 'env' : 'none');
 
 /** 是否有可用密钥；为空时接口层直接返回缺 key，不再打出无效请求 */
 export function hasApiKey() {
 	return !!API_KEY;
+}
+
+/* ==========================================================
+   密钥远程兜底（Android 内嵌页专用场景）
+   ----------------------------------------------------------
+   线上 Pages 构建时由 GitHub Secret 注入 VITE_API_KEY；而 APK 里的 assets/www
+   是按「产物不含明文密钥」构建的，key 只能由原生 SkyNative 桥在运行时下发。
+   一旦本地打包漏配 local.properties 的 WEB_API_KEY，桥只能返回空串，
+   页面就会满屏「缺少接口密钥 / 长图加载失败」。
+   这里补最后一层：native/env 都拿不到时，向 Supabase 的 app_config 表取一次
+   运行时配置（表只开放 select，RLS 只允许读单行），拿到后缓存到本模块与
+   window.__SKY_API_KEY__。仓库里依然没有任何明文密钥。
+   ========================================================== */
+const RUNTIME_CONFIG_URL =
+	'https://tnuqpcwcrqqsqkmortwt.supabase.co/rest/v1/app_config?select=value&key=eq.web_api_key';
+const RUNTIME_CONFIG_ANON = 'sb_publishable_FqlEbv7mPfFV0-rI926wTA_Hb8w6sIn';
+let _keyPending = null;
+
+/**
+ * 确保密钥就绪：幂等，只有一个在途请求。
+ * 接口层每个 fetch* 开头都会 await 一次，拿不到也不抛错，交由调用方展示缺 key。
+ */
+export function ensureApiKey() {
+	if (API_KEY) return Promise.resolve(API_KEY);
+	if (_keyPending) return _keyPending;
+	_keyPending = new Promise(resolve => {
+		uni.request({
+			url: RUNTIME_CONFIG_URL,
+			method: 'GET',
+			header: { apikey: RUNTIME_CONFIG_ANON, Authorization: 'Bearer ' + RUNTIME_CONFIG_ANON },
+			timeout: 8000,
+			success: res => {
+				try {
+					const rows = Array.isArray(res.data) ? res.data : [];
+					const v = rows[0] && rows[0].value ? String(rows[0].value).trim() : '';
+					if (v) {
+						API_KEY = v;
+						API_KEY_SOURCE = 'remote';
+						try { if (typeof window !== 'undefined') window.__SKY_API_KEY__ = v; } catch (e) { /* ignore */ }
+					}
+				} catch (e) { /* 配置缺失按缺 key 处理 */ }
+				resolve(API_KEY);
+			},
+			fail: () => resolve(API_KEY)
+		});
+	});
+	return _keyPending;
 }
 
 /** 明日任务接口：固定绝对地址，不参与 /api 代理（CORS: *） */
@@ -213,6 +260,7 @@ async function fetchTasksFallback() {
  * → { ok, tasks, reason }
  */
 export async function fetchTasks() {
+	await ensureApiKey();
 	const r = await enqueue(() =>
 		request({
 			url: URLS.tasks,
@@ -248,6 +296,7 @@ export async function fetchTasks() {
  * → { ok, url }
  */
 export async function fetchPosterUrl() {
+	await ensureApiKey();
 	const url = withKey(URLS.poster);
 	const r = await enqueue(() =>
 		request({
@@ -272,6 +321,7 @@ export async function fetchPosterUrl() {
  * → { ok, grouped }
  */
 export async function fetchTomorrow() {
+	await ensureApiKey();
 	const r = await enqueue(() => request({ url: MR_API, method: 'GET', timeout: 12000 }));
 	if (!r.ok) return { ok: false };
 
@@ -295,6 +345,7 @@ export async function fetchTomorrow() {
  * → { ok, text }
  */
 export async function fetchJinLa() {
+	await ensureApiKey();
 	if (!API_KEY) return { ok: false, missingKey: true, reason: '缺少接口密钥（native/env 均未注入）' };
 	const r = await enqueue(() =>
 		request({
@@ -316,6 +367,7 @@ export async function fetchJinLa() {
  * → { ok, image, empty }
  */
 export async function fetchGuideJson(url) {
+	await ensureApiKey();
 	if (!API_KEY) return { ok: false, missingKey: true, reason: '缺少接口密钥（native/env 均未注入）' };
 	const r = await enqueue(() =>
 		request({ url, method: 'GET', data: { key: API_KEY }, timeout: 12000 })
@@ -338,6 +390,7 @@ export async function fetchGuideJson(url) {
  * → { jl, dl, magic }
  */
 export async function fetchGuideTexts() {
+	await ensureApiKey();
 	const out = { jl: '', dl: '', magic: '' };
 
 	const a = await enqueue(() =>
@@ -366,6 +419,7 @@ export async function fetchGuideTexts() {
  * → { ok, text, image, date, updateTime }
  */
 export async function fetchSchedule() {
+	await ensureApiKey();
 	const r = await enqueue(() =>
 		request({ url: STATIC_BASE + '/static/data/schedule.json', method: 'GET', timeout: 10000 })
 	);
@@ -412,6 +466,7 @@ function todayKey() {
  *   ended=true 表示确认今天没有复刻（快照过期/明确无数据），卡片应标「本期已结束」
  */
 export async function fetchFuxian() {
+	await ensureApiKey();
 	const candidates = [
 		'https://ethan-72.github.io/sky-guide/static/data/fuxian.json',
 		STATIC_BASE + '/static/data/fuxian.json'

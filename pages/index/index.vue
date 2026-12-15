@@ -442,6 +442,7 @@ import { shareSite } from '../../utils/share-site.js';
 import {
 	withKey,
 	hasApiKey,
+	ensureApiKey,
 	safeJson,
 	GUIDE_API,
 	fetchTasks as apiFetchTasks,
@@ -1293,8 +1294,16 @@ export default {
 		readNativeTheme() {
 			// #ifdef H5
 			try {
-				const t = (typeof window !== 'undefined' && window.__SKY_NATIVE_THEME__) || '';
+				const w = typeof window !== 'undefined' ? window : null;
+				if (!w) return '';
+				const t = w.__SKY_NATIVE_THEME__ || '';
 				if (t === 'dark' || t === 'light') return t;
+				// html[data-theme] 是 index.html 首屏脚本 / syncWebHtmlTheme() 自己写的，
+				// 只有真原生壳（Android 注册了 SkyNative 桥、或 WebThemeBridge 种过标记）
+				// 才把它当原生主题依据。否则纯网页版会被首屏的深色种子锁进 native 模式，
+				// 用户手动切「日」后又被 onShow 拉回深色 —— 就是白天天黑底的根因之一。
+				const hasNativeShell = !!w.SkyNative || typeof w.__SKY_NATIVE_THEME__ === 'string';
+				if (!hasNativeShell) return '';
 				const d = document && document.documentElement ? document.documentElement.getAttribute('data-theme') : '';
 				if (d === 'dark' || d === 'light') return d;
 			} catch (e) { /* 非浏览器环境或桥未就绪 */ }
@@ -1306,7 +1315,10 @@ export default {
 		applyNativeTheme(dark) {
 			const t = dark ? 'dark' : 'light';
 			this.themeMode = 'native';
-			if (t === this.theme) return;
+			if (t === this.theme) {
+				this.syncWebHtmlTheme();
+				return;
+			}
 			this.crossfadeBg(t, this.phase);
 			this.theme = t;
 			this.slideTo('seg', t === 'dark' ? 1 : 0);
@@ -1349,7 +1361,26 @@ export default {
 		},
 
 		/* 让页面根背景（下拉回弹 / 安全区露底处）跟随当前主题 */
+		/* 把当前主题同步到 <html>：index.html 的首屏底色与日夜兜底规则都挂在
+		   html[data-theme] / html.dark|light 上。不同步的话，白天切「日」后 html 还是 dark，
+		   #sky-theme-style 里的深色 !important 会继续压着页面，出现「日模式黑底白字」 */
+		syncWebHtmlTheme() {
+			// #ifdef H5
+			if (typeof document === 'undefined' || !document.documentElement) return;
+			const root = document.documentElement;
+			const dark = this.theme === 'dark';
+			try {
+				root.setAttribute('data-theme', dark ? 'dark' : 'light');
+				root.classList.toggle('dark', dark);
+				root.classList.toggle('light', !dark);
+				root.style.colorScheme = dark ? 'dark' : 'light';
+				window.__skyDark = dark;
+			} catch (e) { /* ignore */ }
+			// #endif
+		},
+
 		applyThemeBackground() {
+			this.syncWebHtmlTheme();
 			const dark = this.theme === 'dark';
 			// 与原生壳 WebThemeBridge 用的底色保持一致，避免页面边缘出现色差
 			const bg = dark ? '#0f1115' : '#EEF1F7';
@@ -2180,7 +2211,7 @@ export default {
 		},
 
 		/* 加载第 i 项：图片类直接交给 <image>，JSON 类先取到图片地址 */
-		loadGuide(i) {
+		async loadGuide(i) {
 			const g = this.guides[i];
 			if (!g) return;
 
@@ -2207,6 +2238,12 @@ export default {
 
 			// 密钥缺失（Android 原生桥没注入、网页版没配 .env）时直接给出可读原因，
 			// 不再发 ?key= 的空参请求，避免只看到一个「图裂」
+			if (!hasApiKey()) {
+				// 原生桥没注入、网页版没配 .env 时，先尝试远程运行时配置兜底，
+				// 仍然拿不到才报缺 key，避免 APK 内嵌页直接一片「长图加载失败」
+				g.status = 'loading';
+				await ensureApiKey();
+			}
 			if (!hasApiKey()) {
 				g.status = 'error';
 				g.url = '';
