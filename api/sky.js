@@ -17,8 +17,39 @@ export const API_BASE = String(_ENV.VITE_API_BASE || (_PROD ? 'https://api.t1qq.
 /** 静态资源基路径：Pages 子目录部署为 /sky-guide/，本地为 / */
 export const STATIC_BASE = String((import.meta.env && import.meta.env.BASE_URL) || '/').replace(/\/$/, '');
 
-/** 第三方接口密钥：构建期注入，源码与仓库中不再出现明文 */
-const API_KEY = String((import.meta.env && import.meta.env.VITE_API_KEY) || '').trim();
+/**
+ * 第三方接口密钥的取值顺序：
+ *   ① 运行时注入（Android 原生 WebView 通过 JS 桥下发，密钥只存在 local.properties / BuildConfig）
+ *   ② 构建期注入（网页版 GitHub Pages 走 .env 里的 VITE_API_KEY）
+ *   ③ 都没有 → 空字符串，此时请求会明确报「缺少接口密钥」，不再静默发出 ?key= 的空参数请求
+ * 这样 Android 的 assets/www 产物里永远不会出现明文密钥，仓库也就不会被提交泄密。
+ */
+function readRuntimeKey() {
+	try {
+		if (typeof window === 'undefined' || !window) return '';
+		const w = window;
+		if (w.__SKY_API_KEY__) return String(w.__SKY_API_KEY__).trim();
+		const native = w.SkyNative;
+		if (native) {
+			if (typeof native.getApiKey === 'function') return String(native.getApiKey() || '').trim();
+			if (typeof native.apiKey === 'string') return native.apiKey.trim();
+		}
+	} catch (e) {}
+	return '';
+}
+
+const RUNTIME_KEY = readRuntimeKey();
+
+/** 第三方接口密钥：运行时注入优先，其次构建期注入，源码与仓库中不出现明文 */
+const API_KEY = String(RUNTIME_KEY || (_ENV && _ENV.VITE_API_KEY) || '').trim();
+
+/** 密钥来源：native / env / none，端上排查季蜡图加载失败时直接看这个值 */
+export const API_KEY_SOURCE = RUNTIME_KEY ? 'native' : (API_KEY ? 'env' : 'none');
+
+/** 是否有可用密钥；为空时接口层直接返回缺 key，不再打出无效请求 */
+export function hasApiKey() {
+	return !!API_KEY;
+}
 
 /** 明日任务接口：固定绝对地址，不参与 /api 代理（CORS: *） */
 export const MR_API = 'https://api.qmkjcm.cn/api/gy_mr_rw/';
@@ -264,6 +295,7 @@ export async function fetchTomorrow() {
  * → { ok, text }
  */
 export async function fetchJinLa() {
+	if (!API_KEY) return { ok: false, missingKey: true, reason: '缺少接口密钥（native/env 均未注入）' };
 	const r = await enqueue(() =>
 		request({
 			url: URLS.jl,
@@ -284,6 +316,7 @@ export async function fetchJinLa() {
  * → { ok, image, empty }
  */
 export async function fetchGuideJson(url) {
+	if (!API_KEY) return { ok: false, missingKey: true, reason: '缺少接口密钥（native/env 均未注入）' };
 	const r = await enqueue(() =>
 		request({ url, method: 'GET', data: { key: API_KEY }, timeout: 12000 })
 	);

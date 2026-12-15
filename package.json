@@ -10,6 +10,7 @@
 		"build:mp-weixin": "node scripts/run-uni.js build -p mp-weixin",
 		"build:app": "node scripts/run-uni.js build -p app",
 		"build:h5:pages": "node scripts/build-pages.js",
+		"build:android": "node scripts/build-android.js",
 		"publish:pages": "node scripts/publish-pages.js"
 	},
 	"engines": {
