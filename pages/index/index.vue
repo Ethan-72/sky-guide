@@ -1287,6 +1287,14 @@ export default {
 			this.themeMode = 'manual'; // 用户手动选过，之后不再被时间覆盖
 			uni.setStorageSync(CACHE_KEY, this.theme);
 			uni.setStorageSync(MODE_KEY, 'manual');
+			// #ifdef H5
+			// 原生壳内手动切日夜要回写原生 ThemePrefs，否则下次进页面 WebThemeBridge
+			// 又把原生旧值注入进来，用户选的「日」被拉回深色（白天黑底）。
+			try {
+				const nat = typeof window !== 'undefined' ? window.SkyNative : null;
+				if (nat && typeof nat.setTheme === 'function') nat.setTheme(next === 'dark');
+			} catch (e) { /* 桥未就绪时忽略，不影响页面主题 */ }
+			// #endif
 			this.applyThemeBackground();
 		},
 
